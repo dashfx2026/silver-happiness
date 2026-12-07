@@ -2526,6 +2526,80 @@ rt=get("round/tick").replace("x=291,y=-45,z=102,dx=28,dy=7,dz=6","x=355,y=-45,z=
 put("round/tick",rt.strip())
 put("finale/start",get("finale/start").replace("305 -44 105","367 -44 105").strip())
 
+
+# v2.6.3 stage 3: continuous winter mountain skyline outside playable terrain.
+# Actual world coordinates. Stay clear of the entire maze, bridge and palace.
+import math
+land63=[]
+def lf(x,z,X,Z,y,Y,b):land63.append(fill(x,z,X,Z,y,Y,b))
+def ls(x,y,z,b):land63.append(setb(x,y,z,b))
+lr63=random.Random(6303)
+# A closed rectangular mountain belt with rounded, varying ridges.
+# Inner foothills start at least 12 blocks beyond the maze and palace.
+# Keep all construction outside the playable footprint.
+def ridge63(t,phase):
+    return int(29+10*math.sin(t/29+phase)+7*math.sin(t/13-phase)+4*math.sin(t/7+phase))
+def outside63(x,z):
+    return not (-43<=x<=252 and -43<=z<=253) and not (253<=x<=420 and 48<=z<=162)
+# 4x4 terraced terrain columns, with overlapping ridge profiles at corners.
+for x in range(-100,481,4):
+    for z in range(-100,313,4):
+        d=min(x+100,480-x,z+100,312-z)
+        if d>48:continue
+        if not all(outside63(a,b) for a in (x,x+3) for b in (z,z+3)):continue
+        side=min(range(4),key=lambda i:[x+100,480-x,z+100,312-z][i])
+        t=z if side<2 else x
+        peak=ridge63(t,side*1.6)
+        # High ridge 16 blocks inside outer boundary, foothills taper inward.
+        profile=max(0.12,1-abs(d-16)/37)
+        top=-61+int(peak*profile)+lr63.randrange(0,3)
+        lf(x,z,x+3,z+3,-63,top-3,"stone")
+        lf(x,z,x+3,z+3,top-2,top-1,lr63.choice(["andesite","stone","packed_ice","stone"]))
+        lf(x,z,x+3,z+3,top,top,"snow_block")
+        # Dark evergreen silhouettes on the inward-facing slopes.
+        if 28<=d<=48 and lr63.random()<.24:
+            a,b=x+1,z+1;h=lr63.randrange(5,10)
+            lf(a,b,a,b,top+1,top+h,"spruce_log")
+            for k in range(2,h+1):
+                r=2 if k<h-2 else 1 if k<h else 0
+                for u in range(-r,r+1):
+                    for v in range(-r,r+1):
+                        if abs(u)+abs(v)<=r+1:
+                            ls(a+u,top+k,b+v,"spruce_leaves[persistent=true]")
+            ls(a,top+h+1,b,"snow")
+# Sculpt localized slopes immediately around the palace base; do not cover
+# the promenade, castle, or the five-wide bridge crossing.
+for x in range(277,421,4):
+    for z in list(range(48,68,4))+list(range(144,164,4)):
+        near=min(abs(z-68),abs(z-144))
+        top=-46-min(14,near//2)+int(2*math.sin(x/11))
+        lf(x,z,x+3,z+3,-63,top-1,"stone")
+        lf(x,z,x+3,z+3,top,top,"snow_block")
+        if lr63.random()<.5:
+            a,b=x+1,z+1
+            lf(a,b,a,b,top+1,top+7,"spruce_log")
+            for k,r in [(3,2),(4,2),(5,1),(6,1),(7,0)]:
+                lf(a-r,b-r,a+r,b+r,top+k,top+k,"spruce_leaves[persistent=true]")
+            ls(a,top+8,b,"snow")
+# Group commands by chunk and schedule in small sequential batches.
+# This avoids loading the entire 580x412 landscape simultaneously.
+mg63=collections.defaultdict(list)
+for cmd in land63:
+    q=cmd.split()
+    if q[0]=="fill":
+        x,y,z,X,Y,Z=map(int,q[1:7])
+        for cx in range(x//16,X//16+1):
+            for cz in range(z//16,Z//16+1):
+                mg63[(cx,cz)].append(fill(max(x,cx*16),max(z,cz*16),min(X,cx*16+15),min(Z,cz*16+15),y,Y," ".join(q[7:])))
+    else:
+        x,y,z=map(int,q[1:4]);mg63[(x//16,z//16)].append(cmd)
+ml63=sorted(mg63.items())
+n=f"build/castle63_{len(cl63)-1}"
+put(n,get(n).replace(call("build/ring_finish"),"schedule function glade:build/mountain63_0 1t replace").strip())
+for i,((cx,cz),cmds) in enumerate(ml63):
+    pos=f"{cx*16} {cz*16}"
+    put(f"build/mountain63_{i}",[f"forceload add {pos}",*cmds,f"forceload remove {pos}",f"schedule function glade:build/mountain63_{i+1} 1t replace" if i+1<len(ml63) else call("build/ring_finish")])
+
 # Expand native aquatic AI bounds and preserve vertical confinement.
 p=java/"Hunter.java";j=p.read_text()
 j=j.replace("candidate.getX()<97 || candidate.getX()>114 || candidate.getZ()<25 || candidate.getZ()>42",f"candidate.getX()<{ax} || candidate.getX()>{bx+1} || candidate.getZ()<{az} || candidate.getZ()>{bz+1}")
