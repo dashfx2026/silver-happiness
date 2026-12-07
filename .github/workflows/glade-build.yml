@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.6 gameplay and validate references
+      - name: Generate v2.6.1 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -237,6 +237,11 @@ jobs:
               rcon("function glade:winter/vanilla_guard")
               check("execute if block 105 -35 105 minecraft:air")
               check("execute if block 99 -45 98 minecraft:packed_ice")
+              # Both Sequence pads must be clear at player height.
+              for x,z in [(194,14),(196,16)]:
+                  check(f"execute if block {x} -45 {z} minecraft:gold_block")
+                  check(f"execute if block {x} -44 {z} minecraft:air")
+                  check(f"execute if block {x} -43 {z} minecraft:air")
               # Relay discovery and completion must change the real beacon blocks.
               import pathlib
               import re
@@ -249,11 +254,11 @@ jobs:
                   check(f"execute if block {coords} minecraft:beacon")
                   check(f"execute if score #discovered{i} glade matches 1")
               rcon("scoreboard players set #escape glade 0")
-              rcon("scoreboard players set #keys glade 4")
-              rcon("scoreboard players set #trial glade 3")
+              rcon("scoreboard players set #keys glade 3")
+              rcon("scoreboard players set #trial glade 0")
               rcon("function glade:round/unlock")
               check("execute if block 252 -44 105 minecraft:crying_obsidian")
-              rcon("scoreboard players set #trial glade 4")
+              rcon("scoreboard players set #keys glade 4")
               rcon("function glade:round/unlock")
               check("execute if block 252 -44 105 minecraft:air")
               check("execute if block 250 -32 101 minecraft:beacon")
@@ -283,7 +288,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.6-Winter-Hunt
+          name: THE-GLADE-v2.6.1-Winter-Hunt
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
