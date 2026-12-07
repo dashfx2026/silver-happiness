@@ -1751,6 +1751,26 @@ for (title,page1,page2),(x,z) in zip(lore,locations):
 put("winter/lore_build",lorebuild)
 put("build/v21_finish_inner",get("build/v21_finish_inner").replace(call("winter/party_build"),call("winter/lore_build")+"\n"+call("winter/party_build")).strip())
 
+
+# v2.5.1: keep the village skyline open; snowball games happen at street level.
+put("winter/party_build",[
+    # Small flush ice rink in the plaza, away from the central bell.
+    fill(97,96,103,100,-61,-61,"packed_ice"),
+    setb(97,-61,96,"sea_lantern"),setb(103,-61,100,"sea_lantern"),
+    setb(96,-60,96,'barrel{Items:[{Slot:0b,id:"minecraft:snowball",count:16}]}'),
+    setb(96,-59,96,"lantern")
+])
+# All village streets and cottages are eligible for the pre-bell snowball game.
+# Keep the entire existing village intact, and return eliminated players
+# to the central plaza with a fresh supply of snowballs.
+oldarea="x=96,y=-50,z=96,dx=8,dy=3,dz=8"
+newarea="x=79,y=-61,z=79,dx=52,dy=25,dz=52"
+t=get("party/tick").replace(oldarea,newarea)
+t="\n".join(l for l in t.splitlines() if "glade_parkour_done" not in l and "party/arrow_score" not in l)
+put("party/tick",t)
+put("party/snow_out",get("party/snow_out").replace("95.5 -50 105.5","105.5 -60 102.5").strip())
+# Keep the normal decorated village plaza and bell fully unobstructed.
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -1767,7 +1787,7 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.5.0-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.5.1-alpha"))
 
 
 # v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
