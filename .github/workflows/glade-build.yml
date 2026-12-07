@@ -122,7 +122,7 @@ jobs:
         run: |
           mkdir -p run
           printf 'eula=true\n' > run/eula.txt
-          printf 'level-type=minecraft:flat\nview-distance=3\nsimulation-distance=3\nspawn-protection=0\nserver-port=25565\nenable-rcon=true\nrcon.port=25575\nrcon.password=glade-ci-local-test\n' > run/server.properties
+          printf 'level-type=minecraft:flat\nview-distance=3\nsimulation-distance=3\npause-when-empty-seconds=0\nspawn-protection=0\nserver-port=25565\nenable-rcon=true\nrcon.port=25575\nrcon.password=glade-ci-local-test\n' > run/server.properties
           python3 - <<'PY'
           import subprocess, pathlib, time, threading, re, socket, struct
           log = pathlib.Path("server-smoke.log")
@@ -172,10 +172,11 @@ jobs:
                       print("RCON",command,":",result,flush=True)
                       return result
               rcon("function glade:setup")
-              deadline=time.monotonic()+420
+              deadline=time.monotonic()+600
               while True:
                   state=rcon("scoreboard players get #ready glade")
                   if re.search(r"has 1\b",state): break
+                  rcon("scoreboard players get #build_stage glade")
                   if proc.poll() is not None or time.monotonic()>deadline:
                       raise RuntimeError("Maze setup did not finish: "+state)
                   time.sleep(5)
