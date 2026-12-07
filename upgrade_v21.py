@@ -202,7 +202,7 @@ for i,(r,(a,b)) in enumerate(zip(shelters,shelter_exits)):
     rest_install += [f"bossbar add {bar} "+msg(f"SHELTER {i+1} — remaining","aqua"),f"bossbar set {bar} max 2400",f"bossbar set {bar} color blue"]
     rest_reset += [f"scoreboard players set {sc} glade -1",f"bossbar set {bar} players",setb(cx,-60,cz,"lantern")]
     # Timer decrements once per tick, even if everyone leaves.
-    rest_tick += [f"execute if score {sc} glade matches -1 if entity @a[tag=glade_runner,{sel}] run function glade:rest/start_{i}",f"execute if score {sc} glade matches 1.. run scoreboard players remove {sc} glade 1",f"execute if score {sc} glade matches 1.. run bossbar set {bar} players @a[tag=glade_runner,{sel}]",f"execute if score {sc} glade matches 1.. store result bossbar {bar} value run scoreboard players get {sc} glade",f"execute if score {sc} glade matches 600 run tellraw @a[tag=glade_runner,{sel}] "+msg("Shelter fails in 30 seconds.","gold"),f"execute if score {sc} glade matches 200 run tellraw @a[tag=glade_runner,{sel}] "+msg("SHELTER FAILING — 10 SECONDS","red"),f"execute if score {sc} glade matches 0 run function glade:rest/expire_{i}",f"execute if score {sc} glade matches -1 run tp @e[tag=glade_mob,{sel}] {u+.5} -60 {v+.5}",f"execute if score {sc} glade matches 1.. run tp @e[tag=glade_mob,{sel}] {u+.5} -60 {v+.5}",f"execute if score {sc} glade matches 1.. run effect give @a[tag=glade_runner,{sel}] resistance 1 4 true"]
+    rest_tick += [f"execute if score {sc} glade matches -1 if entity @a[tag=glade_runner,{sel}] run function glade:rest/start_{i}",f"execute if score {sc} glade matches 1.. run scoreboard players remove {sc} glade 1",f"execute if score {sc} glade matches 1.. if entity @a[tag=glade_runner,{sel}] run bossbar set {bar} players @a[tag=glade_runner,{sel}]",f"execute if score {sc} glade matches 1.. unless entity @a[tag=glade_runner,{sel}] run bossbar set {bar} players",f"execute if score {sc} glade matches 1.. store result bossbar {bar} value run scoreboard players get {sc} glade",f"execute if score {sc} glade matches 600 run tellraw @a[tag=glade_runner,{sel}] "+msg("Shelter fails in 30 seconds.","gold"),f"execute if score {sc} glade matches 200 run tellraw @a[tag=glade_runner,{sel}] "+msg("SHELTER FAILING — 10 SECONDS","red"),f"execute if score {sc} glade matches 0 run function glade:rest/expire_{i}",f"execute if score {sc} glade matches -1 run tp @e[tag=glade_mob,{sel}] {u+.5} -60 {v+.5}",f"execute if score {sc} glade matches 1.. run tp @e[tag=glade_mob,{sel}] {u+.5} -60 {v+.5}",f"execute if score {sc} glade matches 1.. run effect give @a[tag=glade_runner,{sel}] resistance 1 4 true"]
     put(f"rest/start_{i}",[f"scoreboard players set {sc} glade 2400",f"tellraw @a[tag=glade_runner,{sel}] "+msg("Temporary refuge: two minutes. It will never reopen this round.","aqua")])
     put(f"rest/expire_{i}",[f"scoreboard players set {sc} glade -2",f"bossbar set {bar} players",setb(cx,-60,cz,"air"),f"tellraw @a[tag=glade_runner,{sel}] "+msg("SANCTUARY LOST. RUN.","dark_red"),sound("block.beacon.deactivate",f"@a[tag=glade_runner,{sel}]",1,.5)])
 put("rest/install",rest_install);put("rest/reset",rest_reset);put("rest/tick",rest_tick);put("rest/hide",[f"bossbar set glade:rest{i} players" for i in range(4)])
@@ -216,6 +216,12 @@ spawn=["difficulty normal"]
 for i,c in enumerate(spawn_cells):
     x,z=center(c); kind=["griever","stalker","griever","hollow"][i%4]; tag={"griever":"griever","stalker":"stalker","hollow":"brute"}[kind]
     spawn += [f'summon glade:{kind} {x+.5} -60 {z+.5} {{Tags:["glade_mob","glade_{tag}"],PersistenceRequired:1b}}']
+# Scale the hunt for multiplayer groups without crowding the solo test.
+spawn += ["execute store result score #runners glade if entity @a[tag=glade_runner]"]
+for i,c in enumerate(eligible[116:132]):
+    x,z=center(c); kind=["griever","stalker","griever","hollow"][i%4]; tag={"griever":"griever","stalker":"stalker","hollow":"brute"}[kind]
+    threshold=5+4*(i//4)
+    spawn += [f'execute if score #runners glade matches {threshold}.. run summon glade:{kind} {x+.5} -60 {z+.5} {{Tags:["glade_mob","glade_{tag}"],PersistenceRequired:1b}}']
 spawn += ["effect give @e[tag=glade_mob] minecraft:fire_resistance infinite 0 true","execute store result score #mobs glade if entity @e[tag=glade_mob]","execute if entity @e[tag=glade_mob] run function glade:horror/released"]
 put("horror/spawn",spawn)
 # Keep day/night timings and proximity HUD. Replace coordinate-dependent functions.
@@ -262,7 +268,7 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;""")
-s=s.replace('private final AnimatableInstanceCache cache=', 'private final ServerBossEvent healthBar = new ServerBossEvent(Component.literal("Hunter"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);\n private final AnimatableInstanceCache cache=')
+s=s.replace('private final AnimatableInstanceCache cache=', 'private final ServerBossEvent healthBar = new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal("Hunter"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);\n private final AnimatableInstanceCache cache=')
 s=s.replace("new MeleeAttackGoal(this,1.15,true)","new MeleeAttackGoal(this,1.0,true)")
 s=s.replace("return super.doHurtTarget(level,target);","""boolean hit = super.doHurtTarget(level,target);
   if (hit && getType() == Glade.STALKER.get() && target instanceof Player player && !player.hasEffect(MobEffects.DARKNESS))
@@ -275,7 +281,7 @@ s=s.replace(" @Override public void registerControllers", """ @Override public v
   if (tickCount % 5 != 0) return;
   healthBar.setName(Component.literal(getName().getString()+"  "+(int)Math.ceil(getHealth())+" / "+(int)getMaxHealth()+" HP"));
   healthBar.setProgress(Math.max(0f,Math.min(1f,getHealth()/getMaxHealth())));
-  for (ServerPlayer player : server.players()){
+  for (ServerPlayer player : java.util.List.copyOf(healthBar.getPlayers())){ if (!server.players().contains(player)) healthBar.removePlayer(player); }\n  for (ServerPlayer player : server.players()){
    boolean visible = player.isAlive() && !player.isSpectator() && player.distanceToSqr(this) <= 144
      && player.hasLineOfSight(this)
      && player.getLookAngle().dot(position().add(0,getBbHeight()*.5,0).subtract(player.getEyePosition()).normalize()) > .96;
