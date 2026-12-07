@@ -202,7 +202,7 @@ jobs:
                   "execute if block 0 -63 0 minecraft:stone",
                   "execute if block -3 -63 105 minecraft:stone",
                   "execute unless block -3 -45 105 minecraft:air",
-                  "execute if block -39 -45 105 minecraft:deepslate_tiles",
+                  "execute unless block -39 -45 105 minecraft:air",
                   "execute if block -42 -33 105 minecraft:stone_bricks",
                   "execute if block 252 -44 105 minecraft:crying_obsidian",
                   "execute if block 255 -45 105 minecraft:smooth_quartz",
