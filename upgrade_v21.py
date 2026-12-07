@@ -1366,9 +1366,9 @@ for name in ["round/init","winter/trial_abort"]:
 district_tick=[]
 for i,r in enumerate(district_regions):
     x,z,X,Z=bounds(r);sel=f"x={x},y=-73,z={z},dx={X-x},dy=32,dz={Z-z}";tag=f"glade_district{i}"
-    district_tick += [f"execute as @a[tag=glade_runner,tag=!{tag},{sel}] run title @s subtitle "+msg("Cursed Labyrinth","gray"),f"execute as @a[tag=glade_runner,tag=!{tag},{sel}] run title @s title "+msg(district_names[i],"gold"),f"tag @a[tag=glade_runner,{sel}] add {tag}",f"execute as @a[tag={tag}] unless entity @s[{sel}] run tag @s remove {tag}",f"execute if score #district_audio glade matches 240 as @a[tag=glade_runner,{sel}] at @s run playsound minecraft:{district_sounds[i]} ambient @s ~ ~ ~ .6 .8"]
+    district_tick += [f"execute as @a[tag=glade_runner,tag=!{tag},{sel}] run title @s actionbar "+msg("Discovered: "+district_names[i],"gold"),f"tag @a[tag=glade_runner,{sel}] add {tag}",f"execute if score #district_audio glade matches 240 as @a[tag=glade_runner,{sel}] at @s run playsound minecraft:{district_sounds[i]} ambient @s ~ ~ ~ .6 .8"]
 put("winter/district_tick",["scoreboard players add #district_audio glade 1"]+district_tick+["execute if score #district_audio glade matches 240.. run scoreboard players set #district_audio glade 0"])
-put("round/init",get("round/init").strip()+"\nscoreboard players set #district_audio glade 0")
+put("round/init",get("round/init").strip()+"\nscoreboard players set #district_audio glade 0\n"+"\n".join(f"tag @a remove glade_district{i}" for i in range(len(district_regions))))
 put("round/tick",get("round/tick").strip()+"\n"+call("winter/district_tick"))
 for i in range(0,len(district_build),200):
     put(f"winter/v24_district_{i//200}",district_build[i:i+200])
