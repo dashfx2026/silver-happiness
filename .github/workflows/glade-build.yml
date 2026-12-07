@@ -52,6 +52,52 @@ jobs:
                   assert f"glade/{name}.class" in files,name
               print("Verified packaged winter assets and classes:", jars[0].name)
           PY
+      - name: Headless Minecraft command-loading smoke test
+        working-directory: project
+        timeout-minutes: 10
+        run: |
+          mkdir -p run
+          printf 'eula=true\n' > run/eula.txt
+          printf 'level-type=minecraft:flat\nview-distance=3\nsimulation-distance=3\nspawn-protection=0\nserver-port=25565\n' > run/server.properties
+          python3 - <<'PY'
+          import subprocess, pathlib, time, threading, re
+          log = pathlib.Path("server-smoke.log")
+          ready = threading.Event()
+          errors = []
+          proc = subprocess.Popen(["gradle","--no-daemon","runServer"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+          def collect():
+              with log.open("w") as f:
+                  for line in proc.stdout:
+                      f.write(line); f.flush(); print(line, end="", flush=True)
+                      if re.search(r"Done \([0-9.]+s\)! For help", line):
+                          ready.set()
+                      if re.search(r"(Failed to load function|Couldn't load function|Failed to parse function|Whilst parsing command|Failed to load datapacks)",line,re.I):
+                          errors.append(line.strip())
+          threading.Thread(target=collect,daemon=True).start()
+          try:
+              if not ready.wait(420):
+                  raise RuntimeError("Dedicated server did not reach ready state; inspect server-smoke.log")
+              time.sleep(3)
+              if errors:
+                  raise RuntimeError("Minecraft rejected functions: "+repr(errors))
+              print("SMOKE PASS: dedicated server reached ready state without detected function-loading errors")
+          finally:
+              if proc.poll() is None:
+                  try:
+                      proc.stdin.write("stop\n"); proc.stdin.flush()
+                      proc.wait(timeout=20)
+                  except Exception:
+                      proc.terminate()
+                      try: proc.wait(timeout=10)
+                      except subprocess.TimeoutExpired: proc.kill()
+          PY
+      - name: Upload smoke test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-smoke-log
+          path: project/server-smoke.log
+          if-no-files-found: ignore
       - name: Upload mod
         if: success()
         uses: actions/upload-artifact@v4
