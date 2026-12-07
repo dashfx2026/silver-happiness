@@ -218,7 +218,7 @@ put("rest/install",rest_install);put("rest/reset",rest_reset);put("rest/tick",re
 # Atmosphere: dark roof sections, lanterns, localized sounds.
 for c in eligible[54:100]:
     x,z=center(c)
-    build += [fill(x-2,z-2,x+2,z+2,-54,-54,"deepslate_tiles"),setb(x,-55,z,"chain"),setb(x,-56,z,"soul_lantern[hanging=true]")]
+    build += [fill(x-2,z-2,x+2,z+2,-54,-54,"deepslate_tiles"),setb(x,-55,z,"iron_chain"),setb(x,-56,z,"soul_lantern[hanging=true]")]
 # Spawn spread; do not spawn on traps, rest, or relays.
 spawn_cells=eligible[100:116]
 spawn=["difficulty normal"]
@@ -430,7 +430,7 @@ for side,sign in [("left",1),("right",-1)]:
     bone(side+"_arm",[x,32,0],"body",[([x-2,15,-3],[4,18,6],[0,32]),([x-3,10,-4],[6,7,6],[32,0]),([x-2,7,-4],[1,4,2],[32,16]),([x+1,7,-4],[1,4,2],[32,16])])
     x=sign*4
     bone(side+"_leg",[x,19,0],"root",[([x-3,6,-3],[6,13,6],[0,32]),([x-2,2,0],[4,5,4],[0,32]),([x-3,0,-5],[6,3,8],[32,16])])
-bone("chain",[0,29,-6],"body",[([-6,25,-7],[2,6,1],[48,32]),([-3,22,-7],[2,5,1],[48,32]),([0,21,-7],[2,4,1],[48,32]),([3,24,-7],[2,5,1],[48,32]),([5,28,-7],[2,5,1],[48,32])])
+bone("iron_chain",[0,29,-6],"body",[([-6,25,-7],[2,6,1],[48,32]),([-3,22,-7],[2,5,1],[48,32]),([0,21,-7],[2,4,1],[48,32]),([3,24,-7],[2,5,1],[48,32]),([5,28,-7],[2,5,1],[48,32])])
 (assets/"geckolib/models/entity/krampus.geo.json").write_text(json.dumps(geo))
 def rot(a,b,c):return {"rotation":[a,b,c]}
 an={"format_version":"1.8.0","animations":{
