@@ -2167,9 +2167,9 @@ for a,b in sorted(rc):
 # arches. Merge nearby cells into the existing environmental chambers.
 for c,n in sorted(all62-open62):
     a,b=c;u,v=n
-    if a!=u:x,z,X,Z=max(a,u)*7,b*7,max(a,u)*7,b*7+7
-    else:x,z,X,Z=a*7,max(b,v)*7,a*7+7,max(b,v)*7
-    if site62(x,z,X,Z) or escape62(x,z,X,Z):continue
+    if a!=u:x,z,X,Z=max(a,u)*7,b*7,max(a,u)*7,b*7+6
+    else:x,z,X,Z=a*7,max(b,v)*7,a*7+6,max(b,v)*7
+    if (0<=x<=210 and 0<=z<=210 and 0<=X<=210 and 0<=Z<=210) or site62(x,z,X,Z) or escape62(x,z,X,Z):continue
     # Avoid any continuous perimeter bypass by connecting crosswalls to
     # the existing core or exterior wall where the coarse grid meets it.
     floors,walls=pal62[biome62(x,z)]
@@ -2195,7 +2195,65 @@ for i,((cx,cz),cmds) in enumerate(batches):
     if (cx,cz) in extra62groups:
         k=next(k for k,l in enumerate(lines) if l.startswith("forceload remove "))
         lines[k:k]=extra62groups.pop((cx,cz));put(n,lines)
-assert not extra62groups,extra62groups.keys()
+# Boundary-touching commands may land in an otherwise core-only chunk.
+# Append bounded extra batches, rather than silently discarding them.
+if extra62groups:
+    last=len(batches)-1
+    n=f"build/ring_{last}"
+    lines=get(n).splitlines()
+    lines[-1]=f"schedule function glade:build/ring_{last+1} 1t replace"
+    put(n,lines)
+    remaining=sorted(extra62groups.items())
+    for j,((cx,cz),cmds) in enumerate(remaining,last+1):
+        pos=f"{cx*16} {cz*16}"
+        put(f"build/ring_{j}",[f"forceload add {pos}",*cmds,f"forceload remove {pos}",f"schedule function glade:build/ring_{j+1} 1t replace" if j<last+len(remaining) else call("build/ring_finish")])
+
+
+# v2.6.2 stage 2: 30 small loot shelters at safe corridor interiors.
+# Avoid reserved chambers, objectives, exit corridor and wall boundaries.
+candidates62=[c for c in sorted(rc) if not site62(c[0]*7,c[1]*7,c[0]*7+6,c[1]*7+6) and not escape62(c[0]*7,c[1]*7,c[0]*7+6,c[1]*7+6)]
+rr62.shuffle(candidates62)
+chosen62=[]
+for c in candidates62:
+    if all(abs(c[0]-d[0])+abs(c[1]-d[1])>=3 for d in chosen62):
+        chosen62.append(c)
+    if len(chosen62)==30:break
+assert len(chosen62)==30
+loot62=[]
+for i,(a,b) in enumerate(chosen62):
+    x,z=a*7+2,b*7+2
+    kind=biome62(x,z);floors,walls=pal62[kind]
+    # Compact open-front alcove, 3x3 footprint, with 2-block clear bypass.
+    loot62 += [fill(x,z,x+2,z+2,-61,-61,floors[0]),fill(x,z,x+2,z,-60,-57,walls[0]),fill(x,z+2,x,z+2,-60,-57,walls[1]),fill(x+2,z+2,x+2,z+2,-60,-57,walls[2]),fill(x,z,x+2,z+2,-57,-57,walls[3]),setb(x+1,-60,z+1,"barrel{Items:"+[
+    '[{Slot:0b,id:"minecraft:bread",count:5},{Slot:1b,id:"minecraft:torch",count:8}]',
+    '[{Slot:0b,id:"minecraft:arrow",count:10},{Slot:1b,id:"minecraft:cooked_beef",count:3}]',
+    '[{Slot:0b,id:"minecraft:golden_apple",count:1},{Slot:1b,id:"minecraft:bread",count:2}]',
+    '[{Slot:0b,id:"minecraft:shield",count:1},{Slot:1b,id:"minecraft:torch",count:6}]',
+    '[{Slot:0b,id:"minecraft:baked_potato",count:5},{Slot:1b,id:"minecraft:arrow",count:6}]'
+    ][i%5]+"}"),setb(x+1,-58,z+2,"soul_lantern" if kind in ("bone","sculk") else "lantern")]
+    accent={"ice":"snow_block","temple":"chiseled_sandstone","chasm":"tuff_bricks","lava":"magma_block","bone":"bone_block","sculk":"sculk","camp":"moss_block"}[kind]
+    loot62.append(setb(x+1,-61,z+3,accent))
+# Append loot batches after the final existing ring batch.
+idx62=0
+while (root/f"build/ring_{idx62+1}.mcfunction").exists() and "schedule function glade:build/ring_" in get(f"build/ring_{idx62}"):idx62+=1
+# Find the actual terminal batch; obsolete generated files can remain.
+n=f"build/ring_{idx62}"
+assert call("build/ring_finish") in get(n)
+put(n,get(n).replace(call("build/ring_finish"),"schedule function glade:build/loot62_0 1t replace").strip())
+lg62=collections.defaultdict(list)
+for cmd in loot62:
+    q=cmd.split()
+    if q[0]=="fill":
+        x,y,z,X,Y,Z=map(int,q[1:7])
+        for cx in range(x//16,X//16+1):
+            for cz in range(z//16,Z//16+1):
+                lg62[(cx,cz)].append(fill(max(x,cx*16),max(z,cz*16),min(X,cx*16+15),min(Z,cz*16+15),y,Y," ".join(q[7:])))
+    else:
+        x,y,z=map(int,q[1:4]);lg62[(x//16,z//16)].append(cmd)
+lb62=sorted(lg62.items())
+for i,((cx,cz),cmds) in enumerate(lb62):
+    pos=f"{cx*16} {cz*16}"
+    put(f"build/loot62_{i}",[f"forceload add {pos}",*cmds,f"forceload remove {pos}",f"schedule function glade:build/loot62_{i+1} 1t replace" if i+1<len(lb62) else call("build/ring_finish")])
 
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
