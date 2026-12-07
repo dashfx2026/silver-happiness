@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.5 gameplay and validate references
+      - name: Generate v2.5.1 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -231,7 +231,8 @@ jobs:
               check("execute if score #course glade matches 0")
               check("execute if score #trial_lock glade matches 0")
               rcon("function glade:winter/vanilla_guard")
-              check("execute if block 105 -35 105 minecraft:ochre_froglight")
+              check("execute if block 105 -35 105 minecraft:air")
+              check("execute if block 99 -45 98 minecraft:packed_ice")
               if errors: raise RuntimeError("Function errors during setup: "+repr(errors))
               print("WORLD SMOKE PASS: maze setup completed and all six registered hunters spawned; terrain, empty safe timer and gate transitions verified")
           finally:
@@ -255,7 +256,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.5-Winter-Hunt
+          name: THE-GLADE-v2.5.1-Winter-Hunt
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
