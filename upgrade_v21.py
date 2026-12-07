@@ -617,6 +617,75 @@ put("winter/angel_spawn",get("winter/angel_spawn").replace("summon minecraft:pha
 # Native health bars are inherited from Hunter; suppress duplicate command bossbars.
 put("winter/tick","\n".join(line for line in get("winter/tick").splitlines() if "winter/bars_tick" not in line))
 
+# Underwater ranged attack: a finite-speed, collision-tested spine projectile.
+# Each Lurker tracks at most one projectile, with a four-second firing cooldown.
+p=java/"Hunter.java"
+j=p.read_text()
+anchor=' private final AnimatableInstanceCache cache='
+assert anchor in j
+j=j.replace(anchor,''' private net.minecraft.world.phys.Vec3 spinePosition=null, spineVelocity=null;
+ private int spineAge=0, spineCooldown=0;
+ private final AnimatableInstanceCache cache=''')
+anchor='   if (prey!=null) {'
+assert anchor in j
+j=j.replace(anchor,'''   if (aquatic) {
+    if (spineCooldown>0) spineCooldown--;
+    if (spinePosition!=null) {
+     for(int sub=0;sub<4 && spinePosition!=null;sub++){
+      var next=spinePosition.add(spineVelocity.scale(.25));
+      var bp=net.minecraft.core.BlockPos.containing(next);
+      if (!winterLevel.getFluidState(bp).is(net.minecraft.tags.FluidTags.WATER)
+          || !winterLevel.getBlockState(bp).getCollisionShape(winterLevel,bp).isEmpty()){
+       spinePosition=null;break;
+      }
+      spinePosition=next;
+      winterLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.BUBBLE,next.x,next.y,next.z,2,.04,.04,.04,0);
+      for(ServerPlayer victim:winterLevel.players()){
+       if(!victim.isAlive() || victim.isCreative() || victim.isSpectator() || !victim.isInWater())continue;
+       if(victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim.getZ()>42)continue;
+       if(victim.getBoundingBox().inflate(.18).contains(next)){
+        victim.hurtServer(winterLevel,damageSources().mobAttack(this),5.0f);
+        spinePosition=null;break;
+       }
+      }
+     }
+     if(++spineAge>=50)spinePosition=null;
+    }
+    if(prey!=null && best>=9 && best<=225 && spinePosition==null && spineCooldown==0){
+     spinePosition=position().add(0,.7,0);
+     spineVelocity=prey.getEyePosition().subtract(spinePosition).normalize().scale(.65);
+     spineAge=0;spineCooldown=80;
+     triggerAnim("motion","strike");
+    }
+   }
+   if (prey!=null) {''',1)
+# Keep special mobs from also executing ordinary ground melee/float goals.
+j=j.replace('  goalSelector.addGoal(0,new FloatGoal(this));','  if (getType()==Glade.LURKER.get() || getType()==Glade.ANGEL.get()) return;\n  goalSelector.addGoal(0,new FloatGoal(this));')
+# Orient special mobs toward prey so the models face the direction of travel.
+j=j.replace('    var offset=prey.position()', '    getLookControl().setLookAt(prey,30,30);\n    var offset=prey.position()')
+p.write_text(j)
+# Ensure owner registration survives logout, and bell checks use the actual bell center.
+put("winter/arm",[
+    'execute unless entity @s[tag=glade_host] run return fail',
+    'execute unless score #ready glade matches 1 run return fail',
+    'execute if score #winter glade matches 1..3 run return fail',
+    *get("winter/arm").splitlines()
+])
+put("winter/trigger",get("winter/trigger").strip()+"\n"+sound("block.bell.use","@a",1,.6))
+put("winter/intro",get("winter/intro").replace("execute if score #intro glade matches 300 run playsound","execute if score #intro glade matches 300 run playsound").strip()+"\nexecute if score #intro glade matches 300 run time set midnight")
+# Allow the host to toggle the existing runner awareness indicator globally.
+put("winter/tracker_on",["scoreboard players set #tracker glade 1","tellraw @s "+msg("Awareness indicator enabled.","green")])
+put("winter/tracker_off",["scoreboard players set #tracker glade 0","title @a actionbar "+msg("","gray"),"tellraw @s "+msg("Awareness indicator disabled.","yellow")])
+put("round/tick",get("round/tick").replace("execute as @a[tag=glade_runner] at @s run function glade:horror/tracker","execute unless score #tracker glade matches 0 as @a[tag=glade_runner] at @s run function glade:horror/tracker").strip())
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\nscoreboard players set #tracker glade 1\nscoreboard players set #winter glade 0")
+# Fix explicit direct-start and stop interaction with the winter controller.
+put("winter/launch",get("winter/launch").strip()+"\ntime set midnight")
+put("help",[
+    "tellraw @s "+msg("THE GLADE v2.2 Winter Hunt: setup, stop, status, reset.","gold"),
+    "tellraw @s "+msg("Host: /function glade:winter/register then /function glade:winter/arm. Ring central bell to begin.","green"),
+    "tellraw @s "+msg("Awareness: /function glade:winter/tracker_on or tracker_off.","yellow")
+])
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
