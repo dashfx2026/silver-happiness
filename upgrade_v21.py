@@ -2402,6 +2402,130 @@ def elevate(line):
     return line
 for file in root.rglob("*.mcfunction"):
     file.write_text("\n".join(elevate(line) for line in file.read_text().splitlines())+"\n")
+
+# v2.6.3 stage 2: grand ice palace on landscaped grounds.
+# Absolute Y here is already world-space; insert AFTER elevation pass.
+# Preserve the bridge and ceremonial entry; expand the terrace eastwards.
+castle63=[]
+def cf(x,z,X,Z,y,Y,b):castle63.append(fill(x,z,X,Z,y,Y,b))
+def cb(x,y,z,b):castle63.append(setb(x,y,z,b))
+# Terraced hillside instead of exposed rectangular platform.
+for k in range(18):
+    cf(285-k//2,68-k,404+k,142+k,-63+k,-63+k,"stone" if k<15 else "snow_block")
+# Level the playable grounds and clear the old pavilion.
+cf(285,68,404,142,-45,-45,"snow_block")
+cf(291,69,403,141,-44,-22,"air")
+cf(285,102,365,108,-45,-45,"smooth_quartz")
+for x in range(290,361,5):
+    cb(x,-45,105,"sea_lantern")
+# Palace footprint: west-facing facade with central nave and side wings.
+# Hollow rooms, bright windows, stepped cornices and layered blue roofs.
+def room63(x,z,X,Z,h):
+    cf(x,z,X,Z,-44,-44+h,"packed_ice")
+    cf(x+1,z+1,X-1,Z-1,-44,-45+h,"air")
+    cf(x,z,X,Z,-45,-45,"quartz_bricks")
+    for y in [-40,-32,-44+h]:
+        if y<=-44+h:
+            for a,b,A,B in [(x,z,X,z),(x,Z,X,Z),(x,z,x,Z),(X,z,X,Z)]:
+                cf(a,b,A,B,y,y,"quartz_bricks")
+    for v in range(z+3,Z-2,5):
+        for y in range(-39,-44+h-3,9):
+            cf(x,v,x,v+1,y,y+3,"light_blue_stained_glass")
+            cf(X,v,X,v+1,y,y+3,"light_blue_stained_glass")
+            cb(x+1,y+1,v,"sea_lantern")
+    for u in range(x+3,X-2,6):
+        for y in range(-39,-44+h-3,9):
+            cf(u,z,u+1,z,y,y+3,"light_blue_stained_glass")
+            cf(u,Z,u+1,Z,y,y+3,"light_blue_stained_glass")
+    for k in range(min((Z-z)//2,9)):
+        cf(x+k//2,z+k,X-k//2,Z-k,-43+h+k,-43+h+k,"blue_ice" if k%3 else "quartz_bricks")
+room63(349,94,393,116,25)
+room63(350,78,385,94,18)
+room63(350,116,385,132,18)
+# Eight stepped octagonal towers, rising above the central roof.
+def tower63(x,z,r,h):
+    for a in range(-r,r+1):
+        for b in range(-r,r+1):
+            if abs(a)+abs(b)>r*1.5:continue
+            border=abs(a)==r or abs(b)==r or abs(a)+abs(b)>r*1.5-1
+            cf(x+a,z+b,x+a,z+b,-44,-44+h,"packed_ice" if border else "air")
+            if border:
+                for y in range(-36,-44+h,9):cb(x+a,y,z+b,"quartz_bricks")
+    for y in range(-39,-44+h-3,9):
+        for a,b in [(-r,0),(r,0),(0,-r),(0,r)]:
+            cf(x+a,z+b,x+a,z+b,y,y+3,"cyan_stained_glass")
+            cb(x+a-(1 if a>0 else -1 if a<0 else 0),y+1,z+b-(1 if b>0 else -1 if b<0 else 0),"sea_lantern")
+    for k in range(r+1):
+        rad=r-k
+        for a in range(-rad,rad+1):
+            for b in range(-rad,rad+1):
+                if abs(a)+abs(b)<=rad*1.5:
+                    cf(x+a,z+b,x+a,z+b,-43+h+2*k,-42+h+2*k,"quartz_bricks" if k==0 else "blue_ice")
+    cb(x,-41+h+2*r,z,"sea_lantern")
+    cb(x,-40+h+2*r,z,"end_rod")
+for x,z,r,h in [(349,80,6,29),(349,130,6,29),(385,80,5,33),(385,130,5,33),(391,95,6,43),(391,115,6,39),(366,91,4,30),(366,119,4,30)]:
+    tower63(x,z,r,h)
+# Main entrance remains an open 7-block passage into the lit throne hall.
+cf(349,102,393,108,-44,-37,"air")
+cf(349,102,393,108,-45,-45,"smooth_quartz")
+for z in [100,110]:
+    cf(348,z,348,z,-44,-33,"quartz_pillar")
+cf(348,100,348,110,-33,-33,"quartz_bricks")
+for x in range(354,392,6):
+    for z in [97,113]:
+        cf(x,z,x,z,-44,-24,"quartz_pillar")
+        cb(x,-35,z,"sea_lantern")
+    cb(x,-45,105,"sea_lantern")
+# Festive avenue: real tiered trees with colorful ornaments and illuminated stars.
+def tree63(x,z,h):
+    cf(x,z,x,z,-44,-44+h,"spruce_log")
+    for k in range(3,h):
+        r=max(1,(h-k)//3+1)
+        for a in range(-r,r+1):
+            for b in range(-r,r+1):
+                if abs(a)+abs(b)<=r*1.6:
+                    cb(x+a,-44+k,z+b,"spruce_leaves[persistent=true]")
+        if k%2==0:
+            for a,b in [(r,0),(-r,0),(0,r),(0,-r)]:
+                cb(x+a,-44+k,z+b,["red_wool","gold_block","sea_lantern","lime_wool"][(k+a+b)%4])
+    cb(x,-44+h,z,"gold_block")
+    cb(x,-43+h,z,"end_rod")
+for x in [301,323,338]:
+    for z in [88,122]:tree63(x,z,13 if x==323 else 10)
+# Garland stripe across palace facade, away from entrance.
+for z in range(86,125):
+    if 100<=z<=110:continue
+    cb(348,-35,z,"spruce_leaves[persistent=true]")
+    if z%3==0:cb(347,-35,z,"red_wool" if z%2 else "ochre_froglight")
+# Side gardens and glowing frozen pools.
+for z in [87,123]:
+    cf(309,z-3,317,z+3,-45,-45,"quartz_bricks")
+    cf(310,z-2,316,z+2,-44,-44,"blue_ice")
+    cb(313,-43,z,"sea_lantern")
+# Central arrival remains clear and visible from the bridge.
+cf(285,103,347,107,-44,-42,"air")
+# Chunk-local batches are placed after the original sanctuary generation.
+cg63=collections.defaultdict(list)
+for cmd in castle63:
+    q=cmd.split()
+    if q[0]=="fill":
+        x,y,z,X,Y,Z=map(int,q[1:7])
+        for cx in range(x//16,X//16+1):
+            for cz in range(z//16,Z//16+1):
+                cg63[(cx,cz)].append(fill(max(x,cx*16),max(z,cz*16),min(X,cx*16+15),min(Z,cz*16+15),y,Y," ".join(q[7:])))
+    else:
+        x,y,z=map(int,q[1:4]);cg63[(x//16,z//16)].append(cmd)
+cl63=sorted(cg63.items())
+n=f"build/sanctuary62_{len(sb62)-1}"
+put(n,get(n).replace(call("build/ring_finish"),"schedule function glade:build/castle63_0 1t replace").strip())
+for i,((cx,cz),cmds) in enumerate(cl63):
+    pos=f"{cx*16} {cz*16}"
+    put(f"build/castle63_{i}",[f"forceload add {pos}",*cmds,f"forceload remove {pos}",f"schedule function glade:build/castle63_{i+1} 1t replace" if i+1<len(cl63) else call("build/ring_finish")])
+# Finish inside the palace rather than at the former small pavilion.
+rt=get("round/tick").replace("x=291,y=-45,z=102,dx=28,dy=7,dz=6","x=355,y=-45,z=102,dx=35,dy=7,dz=6").replace("dx=365,dy=65,dz=300","dx=460,dy=65,dz=300")
+put("round/tick",rt.strip())
+put("finale/start",get("finale/start").replace("305 -44 105","367 -44 105").strip())
+
 # Expand native aquatic AI bounds and preserve vertical confinement.
 p=java/"Hunter.java";j=p.read_text()
 j=j.replace("candidate.getX()<97 || candidate.getX()>114 || candidate.getZ()<25 || candidate.getZ()>42",f"candidate.getX()<{ax} || candidate.getX()>{bx+1} || candidate.getZ()<{az} || candidate.getZ()>{bz+1}")
