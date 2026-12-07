@@ -19,7 +19,7 @@ cells={(x,z) for x in range(N) for z in range(N)}
 def region(x,z,n): return {(a,b) for a in range(x,x+n) for b in range(z,z+n)}
 gl=region(13,13,9)
 shelters=[region(x,z,3) for x,z in [(4,4),(28,4),(4,28),(28,28)]]
-themes=[region(x,z,3) for x,z in [(16,4),(4,16),(28,16),(16,28)]]
+themes=[region(14,3,7)]+[region(x,z,3) for x,z in [(4,16),(28,16),(16,28)]]
 reserved=gl.union(*shelters)
 outer=cells-reserved
 def neighbors(c):
@@ -787,6 +787,92 @@ for i,r in enumerate(shelters):
     put("rest/reset",get("rest/reset").strip()+"\n"+f"tag @a remove {tag}\n"+"\n".join(setb(u,-61,v,"ochre_froglight") for u,v in [(x+2,z+2),(X-2,z+2),(x+2,Z-2),(X-2,Z-2)]))
 put("winter/sanctuary_decor",safe_decor)
 put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/sanctuary_decor"))
+
+# Aquatic trial: raise all normal maze coordinates 16 blocks, then carve a deep
+# basin into the new foundation. Existing commands are translated, not duplicated.
+# Keep the original command coordinate convention until the final translation.
+trial=themes[0]
+tx,tz,TX,TZ=bounds(trial)
+# 41x41 zone, with a 33x33 water interior and a two-block-wide dry approach.
+ax,az,bx,bz=tx+4,tz+4,TX-4,TZ-4
+# Y below the old bedrock is virtual at generation time; translated to valid Y below.
+trialbuild=[]
+# Clear the old decorative basin, internal columns, and all ground-level structures.
+trialbuild += [fill(tx,tz,TX,TZ,-60,-44,"air"),fill(tx,tz,TX,TZ,-61,-61,"prismarine_bricks")]
+# Basin floor twelve blocks below the hall floor. Surface one block below hallway feet.
+for x in range(ax,bx+1,8):
+    for z in range(az,bz+1,8):
+        X=min(x+7,bx);Z=min(z+7,bz)
+        trialbuild += [fill(x,z,X,Z,-73,-73,"prismarine_bricks"),fill(x,z,X,Z,-72,-61,"water")]
+# Walls below ground only: no raised tank, no projecting obstacles at entrances.
+for x,z,X,Z in [(ax-1,az-1,bx+1,az-1),(ax-1,bz+1,bx+1,bz+1),(ax-1,az,ax-1,bz),(bx+1,az,bx+1,bz)]:
+    trialbuild.append(fill(x,z,X,Z,-73,-61,"prismarine_bricks"))
+# Narrow broken platforms on a winding course, 1–3 block gaps.
+platforms=[]
+for i,z in enumerate(range(az+1,bz,4)):
+    xs=list(range(ax+1,bx,4))
+    if i%2:xs.reverse()
+    # Cross alternating stretches; connect consecutive rows at alternating ends.
+    for k,x in enumerate(xs):
+        if (i+k)%5==3 and k not in (0,len(xs)-1):
+            trialbuild.append(setb(x,-61,z,"dark_prismarine"));platforms.append((x,z))
+        else:
+            trialbuild.append(fill(x,z,x+1,z+1,-61,-61,"dark_prismarine" if (i+k)%2 else "prismarine_bricks"));platforms.append((x,z))
+    if i%2==0 and z+3<bz:trialbuild.append(setb(xs[-1],-61,z+3,"packed_ice"))
+    elif z+3<bz:trialbuild.append(setb(xs[-1],-61,z+3,"packed_ice"))
+# Underwater lamps and submerged columns give the creature cover without blocking recovery.
+for x,z in [(ax+3,az+3),(bx-3,bz-3),(ax+3,bz-3),(bx-3,az+3),((ax+bx)//2,(az+bz)//2)]:
+    trialbuild += [setb(x,-72,z,"sea_lantern"),fill(x,z,x,z,-71,-65,"prismarine")]
+# Recovery ladders: only four designated exits, no continuous dry bypass inside basin.
+for x,z,face in [(ax,az+2,"east"),(bx,bz-2,"west"),(ax,bz-2,"east"),(bx,az+2,"west")]:
+    trialbuild += [fill(x,z,x,z,-72,-61,f"ladder[facing={face},waterlogged=true]"),setb(x,-60,z,"light[level=12]")]
+put("winter/cistern",trialbuild)
+# Replace old confinement and spawn coordinates with the deep trial bounds.
+spawnx=(ax+bx)//2;spawnz=(az+bz)//2
+spawnpos=f"{spawnx+.5} -67 {spawnz+.5}"
+put("winter/encounters",get("winter/encounters").replace("105.5 -58 32.5",spawnpos).strip())
+water_sel=f"x={ax},y=-72,z={az},dx={bx-ax},dy=12,dz={bz-az}"
+put("winter/aquatic_tick",[
+    f"execute as @a[tag=glade_runner,{water_sel}] at @s if block ~ ~ ~ minecraft:water run effect give @s minecraft:dolphins_grace 1 0 true",
+    f"execute as @e[tag=glade_aquatic] at @s unless block ~ ~ ~ minecraft:water run tp @s {spawnpos}",
+    f"execute as @e[tag=glade_aquatic] at @s unless entity @s[{water_sel}] run tp @s {spawnpos}"
+])
+put("winter/protect","\n".join(line for line in get("winter/protect").splitlines() if "unless entity @s[x=99" not in line))
+# Make the trial mandatory: a relay is located on the far side of the basin.
+# Preserve the four original relays and add an independent trial completion check.
+finishx,finishz=bx-2,bz-2
+put("winter/cistern",get("winter/cistern").strip()+"\n"+setb(finishx,-61,finishz,"emerald_block"))
+put("winter/trial_tick",[
+    f"execute if score #state glade matches 1 if score #trial glade matches 0 if entity @a[tag=glade_runner,x={finishx},y=-60,z={finishz},dx=1,dy=2,dz=1] run function glade:winter/trial_complete"
+])
+put("winter/trial_complete",["scoreboard players set #trial glade 1","tellraw @a[tag=glade_runner] "+msg("AQUATIC TRIAL COMPLETE","aqua"),"execute if score #keys glade matches 4 run function glade:round/unlock"])
+put("round/init",get("round/init").strip()+"\nscoreboard players set #trial glade 0")
+put("round/unlock",["execute unless score #trial glade matches 1 run return fail",*get("round/unlock").splitlines()])
+put("round/tick",get("round/tick").replace("execute if score #keys glade matches 4 as @a","execute if score #keys glade matches 4 if score #trial glade matches 1 as @a").strip()+"\n"+call("winter/trial_tick"))
+# Explicitly create a continuous foundation beneath the elevated maze, with water carved later.
+foundation=[]
+for x in range(0,M+9,16):
+    for z in range(0,M+1,16):
+        foundation.append(fill(x,z,min(x+15,M+8),min(z+15,M),-74,-63,"deepslate"))
+put("winter/foundation",foundation)
+put("build/v21_finish_inner",get("build/v21_finish_inner").replace(call("winter/cistern"),call("winter/foundation")+"\n"+call("winter/cistern")).strip())
+# Translate absolute Y coordinates in all generated Minecraft functions.
+# Existing absolute coordinates are negative Y values; selectors and position triples are covered.
+# Avoid changing scores, durations, pitch, NBT or relative coordinates.
+def elevate(line):
+    line=re.sub(r'(?<![A-Za-z0-9_])y=(-[4-7]\d)(?=[,\]])',lambda m:"y="+str(int(m.group(1))+16),line)
+    line=re.sub(r'(?<![\w.~^])(-?\d+(?:\.\d+)?) (-[4-7]\d(?:\.\d+)?) (-?\d+(?:\.\d+)?)(?= |$)',lambda m:m.group(1)+" "+str(float(m.group(2))+16 if "." in m.group(2) else int(m.group(2))+16)+" "+m.group(3),line)
+    return line
+for file in root.rglob("*.mcfunction"):
+    file.write_text("\n".join(elevate(line) for line in file.read_text().splitlines())+"\n")
+# Expand native aquatic AI bounds and preserve vertical confinement.
+p=java/"Hunter.java";j=p.read_text()
+j=j.replace("candidate.getX()<97 || candidate.getX()>114 || candidate.getZ()<25 || candidate.getZ()>42",f"candidate.getX()<{ax} || candidate.getX()>{bx+1} || candidate.getZ()<{az} || candidate.getZ()>{bz+1}")
+j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim.getZ()>42",f"victim.getX()<{ax} || victim.getX()>{bx+1} || victim.getZ()<{az} || victim.getZ()>{bz+1}")
+p.write_text(j)
+# Version the structural revision separately from the original tested candidate.
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.2.1-alpha"))
 
 # Static checks.
 for f in root.rglob("*.mcfunction"):
