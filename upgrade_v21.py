@@ -341,6 +341,73 @@ put("winter/farm_tick",farm)
 put("winter/farm_reset",["scoreboard players set #farm glade 0",fill(110,111,117,117,-60,-60,"wheat[age=7]"),setb(113,-60,114,"air")])
 put("round/tick",get("round/tick").strip()+"\n"+call("winter/farm_tick"))
 
+# Winter encounters, playable prototypes using existing hunter and vanilla AI.
+waterbuild=[fill(97,25,113,41,-60,-56,"water"),fill(96,24,114,42,-61,-61,"prismarine_bricks")]
+for x,z in [(97,27),(100,29),(103,31),(106,33),(109,35),(112,38)]:
+    waterbuild += [fill(x,z,x+1,z+1,-55,-55,"packed_ice")]
+for x,z,X,Z in [(96,24,114,24),(96,42,114,42),(96,25,96,41),(114,25,114,41)]:
+    waterbuild += [fill(x,z,X,Z,-60,-56,"prismarine_bricks")]
+for x,z in [(98,25),(112,41),(97,32),(113,34)]:
+    waterbuild += [fill(x,z,x,z,-60,-55,"prismarine_bricks"),setb(x,-54,z,"sea_lantern")]
+put("winter/cistern",waterbuild)
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/cistern"))
+# Choose a known open cell for the Krampus prototype.
+kx,kz=center(eligible[133])
+put("winter/encounters",[
+    f'summon glade:hollow {kx+.5} -60 {kz+.5} {{Tags:["glade_mob","glade_krampus"],PersistenceRequired:1b,CustomName:{{text:"Krampus"}}}}',
+    'summon minecraft:drowned 105.5 -58 32.5 {Tags:["glade_mob","glade_aquatic"],PersistenceRequired:1b,CustomName:{text:"Aquatic Lurker"}}',
+    'item replace entity @e[tag=glade_aquatic,limit=1] weapon.mainhand with minecraft:trident',
+    'effect give @e[tag=glade_aquatic] minecraft:fire_resistance infinite 0 true',
+    'effect give @e[tag=glade_krampus] minecraft:fire_resistance infinite 0 true',
+    'scoreboard players set #angel glade 1',
+    'scoreboard players set #angel_time glade 0',
+    sound("block.bell.resonate","@a[tag=glade_runner]",.8,.5)
+])
+put("horror/spawn",get("horror/spawn").strip()+"\n"+call("winter/encounters"))
+put("winter/aquatic_tick",[
+    "execute as @a[tag=glade_runner,x=97,y=-60,z=25,dx=16,dy=5,dz=16] at @s if block ~ ~ ~ minecraft:water run effect give @s minecraft:dolphins_grace 1 0 true",
+    "execute as @e[tag=glade_aquatic] at @s unless block ~ ~ ~ minecraft:water run tp @s 105.5 -58 32.5",
+    "execute as @e[tag=glade_aquatic] at @s unless entity @s[x=97,y=-60,z=25,dx=16,dy=5,dz=16] run tp @s 105.5 -58 32.5"
+])
+put("winter/angel_equip",[
+    'give @s minecraft:bow[minecraft:custom_data={glade_angel_gear:1b},minecraft:enchantments={levels:{"minecraft:infinity":1}}] 1',
+    'give @s minecraft:arrow[minecraft:custom_data={glade_angel_gear:1b}] 16',
+    'tag @s add glade_angel_equipped'
+])
+put("winter/angel_spawn",[
+    'summon minecraft:phantom 45.5 -43 105.5 {Tags:["glade_mob","glade_angel"],PersistenceRequired:1b,CustomName:{text:"Fallen Angel"}}',
+    'effect give @e[tag=glade_angel] minecraft:fire_resistance infinite 0 true',
+    'scoreboard players set #angel glade 2',
+    'scoreboard players set #angel_time glade 0',
+    'execute as @a[tag=glade_runner,tag=!glade_angel_equipped] run function glade:winter/angel_equip',
+    sound("entity.phantom.ambient","@a[tag=glade_runner]",1,.5),
+    'title @a[tag=glade_runner] title '+msg("THE FALLEN ANGEL","dark_red")
+])
+put("winter/angel_clear",[
+    'kill @e[tag=glade_angel]',
+    'clear @a minecraft:bow[minecraft:custom_data~{glade_angel_gear:1b}]',
+    'clear @a minecraft:arrow[minecraft:custom_data~{glade_angel_gear:1b}]',
+    'tag @a remove glade_angel_equipped',
+    'scoreboard players set #angel glade 3'
+])
+put("winter/angel_tick",[
+    'execute if score #angel glade matches 1..2 run scoreboard players add #angel_time glade 1',
+    'execute if score #angel glade matches 1 if score #angel_time glade matches 2400.. run function glade:winter/angel_spawn',
+    'execute if score #angel glade matches 2 as @a[tag=glade_runner,tag=!glade_angel_equipped] run function glade:winter/angel_equip',
+    'execute if score #angel glade matches 2 unless entity @e[tag=glade_angel] run function glade:winter/angel_clear',
+    'execute if score #angel glade matches 2 if score #angel_time glade matches 1800.. run function glade:winter/angel_clear',
+    'execute if score #angel glade matches 2 run tp @e[tag=glade_angel,x=78,y=-64,z=78,dx=54,dy=100,dz=54] 74 -43 105',
+    'execute unless score #angel glade matches 2 as @a[tag=glade_angel_equipped] run clear @s minecraft:bow[minecraft:custom_data~{glade_angel_gear:1b}]',
+    'execute unless score #angel glade matches 2 as @a[tag=glade_angel_equipped] run clear @s minecraft:arrow[minecraft:custom_data~{glade_angel_gear:1b}]',
+    'execute unless score #angel glade matches 2 run tag @a remove glade_angel_equipped'
+])
+# Keep temporary gear cleanup independent of round state.
+put("winter/tick",get("winter/tick").strip()+"\n"+call("winter/aquatic_tick")+"\n"+call("winter/angel_tick"))
+for name in ["stop","round/win","round/init"]:
+    put(name,get(name).strip()+"\n"+call("winter/angel_clear"))
+# Ensure the facade clears before direct host start as well.
+put("round/start","\n".join(call(f"winter/reveal_{i}") for i in range(4))+"\n"+get("round/start").strip())
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
