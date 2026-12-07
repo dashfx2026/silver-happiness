@@ -1151,6 +1151,98 @@ put("winter/trial_lock",[f"scoreboard players set #trial_door{i} glade 1" for i 
 put("winter/trial_tick",get("winter/trial_tick").strip()+"\n"+"\n".join("execute if score #trial_lock glade matches 1 run "+line for line in trial_close))
 put("winter/trial_open",get("winter/trial_open").strip()+"\n"+"\n".join(f"scoreboard players set #trial_door{i} glade 0" for i in range(len(trialdoors))))
 
+
+# v2.4 stage 1: reliable visibility, complete village interiors and holiday atmosphere.
+# Use noncolliding light blocks on walkable routes, backed by physical fixtures.
+# Preserve the existing traps, gate mechanisms, and environmental props.
+v24_lights=[]
+for c in sorted(outer):
+    if c in trial:continue
+    x,z=center(c)
+    for u,v in [(x,z),(x-2,z-2),(x+2,z+2)]:
+        v24_lights.append(f"execute if block {u} -59 {v} air run "+setb(u,-59,v,"light[level=14]"))
+    for a in neighbors(c):
+        if a not in outer or a in trial or c>a or edge(c,a) not in opened:continue
+        u,v=center(a);a0,b0=(x+u)//2,(z+v)//2
+        v24_lights.append(f"execute if block {a0} -59 {b0} air run "+setb(a0,-59,b0,"light[level=14]"))
+# Highlight skulls, altars, machinery and themed decor without overwriting them.
+for r in themes[1:]:
+    x,z,X,Z=bounds(r)
+    for u in range(x+2,X,4):
+        for v in range(z+2,Z,4):
+            v24_lights.append(f"execute if block {u} -58 {v} air run "+setb(u,-58,v,"light[level=15]"))
+for r in shelters:
+    x,z,X,Z=bounds(r)
+    for u in range(x+2,X,4):
+        for v in range(z+2,Z,4):
+            v24_lights.append(f"execute if block {u} -58 {v} air run "+setb(u,-58,v,"light[level=15]"))
+for i in range(0,len(v24_lights),200):
+    put(f"winter/v24_light_{i//200}",v24_lights[i:i+200])
+put("winter/v24_lighting",[call(f"winter/v24_light_{i//200}") for i in range(0,len(v24_lights),200)])
+# Ten independently accessible, furnished cottages. Their doors face the
+# closest free street (north/south for row houses, inward for the side houses).
+interiors=[]
+house_names=["Blacksmith","Bakery","Inn","General Store","Library","Toy Workshop","Guardhouse","Apothecary","Cottage","Town Hall"]
+for i,(x,z) in enumerate(houses):
+    # Clear all former interior clutter; retain existing frame and pitched roof.
+    interiors += [fill(x+1,z+1,x+5,z+5,-60,-56,"air"),fill(x+1,z+1,x+5,z+5,-61,-61,"spruce_planks"),fill(x+1,z+1,x+5,z+5,-55,-55,"spruce_planks")]
+    # All cottages have a true door, porch, open passage and readable entrance.
+    # Frontage faces north for bottom row, south for top row, inward on side rows.
+    if z==81:face="south";u,v=x+3,z+6;ox,oz=0,1
+    elif z==123:face="north";u,v=x+3,z;ox,oz=0,-1
+    elif x==81:face="east";u,v=x+6,z+3;ox,oz=1,0
+    else:face="west";u,v=x,z+3;ox,oz=-1,0
+    interiors += [fill(u,v,u,v,-60,-59,"air"),setb(u,-60,v,f"spruce_door[facing={face},half=lower,hinge=left,open=false]"),setb(u,-59,v,f"spruce_door[facing={face},half=upper,hinge=left,open=false]"),setb(u+ox,-61,v+oz,"stone_bricks"),fill(u+ox,v+oz,u+ox,v+oz,-60,-59,"air"),setb(u+ox,-58,v+oz,"lantern[hanging=true]")]
+    # Restore the two original front windows and illuminate the new interior.
+    interiors += [setb(x+1,-58,z,"yellow_stained_glass"),setb(x+5,-58,z,"yellow_stained_glass"),setb(x+3,-56,z+3,"lantern[hanging=true]")]
+    for a,b in [(x+1,z+1),(x+5,z+1),(x+1,z+5),(x+5,z+5)]:
+        interiors += [setb(a,-61,b,"ochre_froglight"),setb(a,-57,b,"light[level=15]")]
+    # Leave the central cross aisle and all door paths unobstructed.
+    slots=[(x+1,z+1),(x+5,z+1),(x+1,z+5),(x+5,z+5),(x+2,z+1),(x+4,z+5)]
+    furniture=[
+        ["anvil","blast_furnace","smithing_table","barrel","grindstone","cauldron"],
+        ["smoker","barrel","furnace","crafting_table","cake","barrel"],
+        ["barrel","spruce_stairs[facing=south]","barrel","spruce_stairs[facing=north]","red_bed[facing=east,part=foot]","spruce_planks"],
+        ["barrel","barrel","crafting_table","chest","spruce_planks","barrel"],
+        ["bookshelf","bookshelf","lectern","bookshelf","bookshelf","chiseled_bookshelf"],
+        ["crafting_table","red_wool","green_wool","barrel","cartography_table","yellow_wool"],
+        ["barrel","smithing_table","grindstone","barrel","anvil","crafting_table"],
+        ["brewing_stand","cauldron","barrel","bookshelf","flower_pot","crafting_table"],
+        ["furnace","crafting_table","barrel","spruce_stairs[facing=north]","flower_pot","spruce_planks"],
+        ["lectern","spruce_stairs[facing=south]","spruce_stairs[facing=north]","barrel","bookshelf","spruce_planks"]
+    ][i]
+    for (a,b),block in zip(slots,furniture):
+        interiors.append(setb(a,-60,b,block))
+    if i==2:
+        interiors += [setb(x+2,-60,z+1,"red_bed[facing=east,part=foot]"),setb(x+3,-60,z+1,"red_bed[facing=east,part=head]")]
+    if i==8:
+        interiors += [setb(x+2,-60,z+1,"white_bed[facing=east,part=foot]"),setb(x+3,-60,z+1,"white_bed[facing=east,part=head]")]
+    if i==0:items='[{Slot:0b,id:"minecraft:iron_sword",count:1},{Slot:1b,id:"minecraft:iron_ingot",count:4}]'
+    elif i==1:items='[{Slot:0b,id:"minecraft:bread",count:16},{Slot:1b,id:"minecraft:cooked_beef",count:8}]'
+    elif i==6:items='[{Slot:0b,id:"minecraft:shield",count:2},{Slot:1b,id:"minecraft:arrow",count:16}]'
+    elif i==7:items='[{Slot:0b,id:"minecraft:golden_apple",count:1},{Slot:1b,id:"minecraft:bread",count:4}]'
+    else:items='[{Slot:0b,id:"minecraft:bread",count:4},{Slot:1b,id:"minecraft:torch",count:8}]'
+    interiors.append(setb(x+5,-60,z+5,'barrel{Items:'+items+'}'))
+    # Signs on the exterior wall above doors, and decorative wreath beside it.
+    interiors += [setb(u,-57,v,f"spruce_wall_sign[facing={face}]"+'{front_text:{messages:['+','.join(json.dumps(t) for t in ["",house_names[i],"",""]) +']}}'),setb(u+ox,-56,v+oz,"ochre_froglight")]
+# Maintain a festive bright village both before and after the horror reveal.
+for x in range(81,131,4):
+    for z in range(81,131,4):
+        interiors.append(f"execute if block {x} -58 {z} air run "+setb(x,-58,z,"light[level=15]"))
+for i in range(0,len(interiors),200):
+    put(f"winter/v24_interiors_{i//200}",interiors[i:i+200])
+put("winter/v24_interiors",[call(f"winter/v24_interiors_{i//200}") for i in range(0,len(interiors),200)])
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/v24_lighting")+"\n"+call("winter/v24_interiors"))
+# Make the village prelude peaceful with a simple original holiday-like bell
+# arpeggio composed of note-block sounds, no third-party music assets.
+put("winter/arm",get("winter/arm").strip()+"\nscoreboard players set #festive_clock glade 0\n"+sound("block.note_block.chime","@a",.65,1))
+melody=[(0,.794),(10,1),(20,1.189),(30,1),(40,.891),(50,1.122),(60,1.335),(70,1.122),(80,1),(90,1.189),(100,1.498),(110,1.189),(120,.891),(130,1),(140,1.122),(150,.794)]
+put("winter/festive_tick",["scoreboard players add #festive_clock glade 1"]+[f"execute if score #festive_clock glade matches {t+1} run "+sound("block.note_block.bell","@a",.55,p) for t,p in melody]+["execute if score #festive_clock glade matches 200.. run scoreboard players set #festive_clock glade 0","particle minecraft:snowflake 105 -53 105 23 5 23 .015 18 normal @a"])
+put("winter/tick",get("winter/tick").strip()+"\nexecute if score #winter glade matches 1 run function glade:winter/festive_tick")
+# Short chimney smoke bursts only while the village is armed.
+for x,z in houses:
+    put("winter/festive_tick",get("winter/festive_tick").strip()+"\n"+f"execute if score #festive_clock glade matches 1 run particle minecraft:campfire_cosy_smoke {x+1} -49 {z+1} .1 .25 .1 .01 2 normal @a")
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -1167,7 +1259,7 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.3.0-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.4.0-alpha"))
 
 
 # v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
