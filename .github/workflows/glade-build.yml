@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.2.1 gameplay and validate references
+      - name: Generate v2.3 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -58,10 +58,14 @@ jobs:
           assert len(jars)==1, jars
           with zipfile.ZipFile(jars[0]) as z:
               files=set(z.namelist())
-              for name in ("krampus","lurker","angel"):
+              for name in ("griever","stalker","hollow","krampus","lurker","angel"):
                   for path in (f"assets/glade/geckolib/models/entity/{name}.geo.json", f"assets/glade/geckolib/animations/entity/{name}.animation.json"):
                       assert path in files,path
-                      json.loads(z.read(path))
+                      model=json.loads(z.read(path))
+                      if path.endswith(".geo.json"):
+                          g=model["minecraft:geometry"][0]
+                          assert g["description"]["texture_width"]==512,name
+                          assert len(g["bones"])>=3,name
                   assert f"assets/glade/textures/entity/{name}.png" in files
               for name in ("register","arm","intro","launch","tick","encounters","angel_spawn","angel_clear","tracker_on","tracker_off"):
                   assert f"data/glade/function/winter/{name}.mcfunction" in files,name
@@ -143,17 +147,47 @@ jobs:
                   "execute if block 169 -39 25 minecraft:prismarine_bricks",
                   "execute if block 25 -39 169 minecraft:mossy_stone_bricks",
                   "execute if block 169 -39 169 minecraft:polished_blackstone_bricks",
-                  "execute if block 0 -33 0 minecraft:deepslate_bricks"
+                  "execute if block 0 -33 0 minecraft:deepslate_bricks",
+                  "execute if block 0 -63 0 minecraft:stone",
+                  "execute if block -1 -46 105 minecraft:snow_block",
+                  "execute if block -16 -61 105 minecraft:snow_block",
+                  "execute if block 100 -39 85 minecraft:lantern",
+                  "execute if block 101 -39 85 minecraft:iron_chain",
+                  "execute if block 27 -44 27 minecraft:barrel"
               ]:
                   result=rcon(cmd)
                   if "Test passed" not in result: raise RuntimeError("World assertion failed: "+cmd+" "+result)
-              for kind in ("krampus","lurker","angel"):
+              for kind in ("griever","stalker","hollow","krampus","lurker","angel"):
                   rcon("summon glade:"+kind+" "+("105 -51 39" if kind=="lurker" else "45 -27 105" if kind=="angel" else "105 -44 75"))
                   result=rcon("execute if entity @e[type=glade:"+kind+"]")
                   if "Test passed" not in result: raise RuntimeError("Entity assertion failed: "+kind+" "+result)
                   rcon("kill @e[type=glade:"+kind+"]")
+              def check(command):
+                  result=rcon(command)
+                  if "Test passed" not in result: raise RuntimeError("Gameplay assertion failed: "+command+" "+result)
+              # Empty safe areas must not spend their shared timer.
+              rcon("scoreboard players set #rest0 glade 1400")
+              rcon("function glade:rest/tick")
+              check("execute if score #rest0 glade matches 1400")
+              rcon("function glade:rest/reset")
+              # Rotation opens the replacement pair, then clears the pending closures.
+              rcon("scoreboard players set #gate_pair glade 0")
+              rcon("function glade:gates/pair_0")
+              rcon("function glade:gates/rotation_tick")
+              check("execute if block 105 -44 78 minecraft:air")
+              check("execute if block 105 -44 132 minecraft:air")
+              check("execute if block 78 -44 105 minecraft:iron_block")
+              check("execute if block 132 -44 105 minecraft:iron_block")
+              rcon("function glade:gates/rotate")
+              check("execute unless score #gate_pair glade matches 0")
+              rcon("function glade:gates/rotation_tick")
+              # Directly exercise the lock/unlock transition without a client.
+              rcon("function glade:winter/trial_lock")
+              check("execute if score #trial_lock glade matches 1")
+              rcon("function glade:winter/trial_open")
+              check("execute if score #trial_lock glade matches 0")
               if errors: raise RuntimeError("Function errors during setup: "+repr(errors))
-              print("WORLD SMOKE PASS: maze setup completed and all three registered winter mobs spawned")
+              print("WORLD SMOKE PASS: maze setup completed and all six registered hunters spawned; terrain, empty safe timer and gate transitions verified")
           finally:
               if proc.poll() is None:
                   try:
@@ -175,7 +209,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.2.1-Winter-Hunt
+          name: THE-GLADE-v2.3-Winter-Hunt
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
