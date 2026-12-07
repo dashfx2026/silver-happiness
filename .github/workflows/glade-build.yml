@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.1 gameplay and validate functions
+      - name: Generate v2.2 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Compile mod
@@ -31,11 +31,32 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon build --stacktrace 2>&1 | tee build-log.txt
+      - name: Validate packaged winter assets
+        working-directory: project
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile, json
+          jars=[p for p in Path("build/libs").glob("*.jar") if not p.name.endswith(("-sources.jar","-javadoc.jar"))]
+          assert len(jars)==1, jars
+          with zipfile.ZipFile(jars[0]) as z:
+              files=set(z.namelist())
+              for name in ("krampus","lurker","angel"):
+                  for path in (f"assets/glade/geckolib/models/entity/{name}.geo.json", f"assets/glade/geckolib/animations/entity/{name}.animation.json"):
+                      assert path in files,path
+                      json.loads(z.read(path))
+                  assert f"assets/glade/textures/entity/{name}.png" in files
+              for name in ("register","arm","intro","launch","tick","encounters","angel_spawn","angel_clear","tracker_on","tracker_off"):
+                  assert f"data/glade/function/winter/{name}.mcfunction" in files,name
+              for name in ("Hunter","Glade","Client"):
+                  assert f"glade/{name}.class" in files,name
+              print("Verified packaged winter assets and classes:", jars[0].name)
+          PY
       - name: Upload mod
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.1-mod
+          name: THE-GLADE-v2.2-Winter-Hunt
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
