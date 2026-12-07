@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'Glade-source.zip'
+      - 'upgrade_v21.py'
+      - '.github/workflows/glade-build.yml'
 permissions:
   contents: read
 jobs:
@@ -21,6 +23,9 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
+      - name: Generate v2.1 gameplay and validate functions
+        working-directory: project
+        run: python3 ../upgrade_v21.py
       - name: Compile mod
         working-directory: project
         run: |
@@ -30,7 +35,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-mod
+          name: THE-GLADE-v2.1-mod
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
