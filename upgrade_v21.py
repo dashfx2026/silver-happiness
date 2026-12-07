@@ -1375,6 +1375,95 @@ for i in range(0,len(district_build),200):
 put("winter/v24_districts",[call(f"winter/v24_district_{i//200}") for i in range(0,len(district_build),200)])
 put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/v24_districts"))
 
+
+# v2.4 stage 3: exploration rewards, relay challenges and escalating horror.
+# Add supply caches to low-degree cells, never obstructing a permanent opening.
+cache_candidates=[c for c in eligible[180:] if c not in trap_cells and c not in obstacle_cells and sum(edge(c,n) in opened for n in neighbors(c))==1]
+cache_build=[]
+for i,c in enumerate(cache_candidates[:24]):
+    x,z=center(c)
+    blocked=[n for n in neighbors(c) if edge(c,n) not in opened and edge(c,n) not in shifts]
+    if not blocked:continue
+    a,b=blocked[0];u=x+2*(a-c[0]);v=z+2*(b-c[1])
+    items=[
+      '[{Slot:0b,id:"minecraft:bread",count:6},{Slot:1b,id:"minecraft:torch",count:8}]',
+      '[{Slot:0b,id:"minecraft:arrow",count:12},{Slot:1b,id:"minecraft:shield",count:1}]',
+      '[{Slot:0b,id:"minecraft:golden_apple",count:1},{Slot:1b,id:"minecraft:cooked_beef",count:3}]',
+      '[{Slot:0b,id:"minecraft:iron_ingot",count:3},{Slot:1b,id:"minecraft:bread",count:4}]'
+    ][i%4]
+    cache_build += [setb(u,-60,v,'barrel{Items:'+items+'}'),setb(u,-59,v,"lantern"),setb(u,-61,v,"cracked_stone_bricks")]
+    # Abandoned belongings and red tracks beside selected caches.
+    if i%3==0:
+        cache_build += [setb(x-1,-61,z,"red_nether_bricks"),setb(x,-61,z+1,"red_nether_bricks"),setb(x+1,-61,z+1,"cracked_deepslate_bricks")]
+    if i%4==0:cache_build.append(setb(u,-58,v,"skeleton_skull"))
+put("winter/v24_caches",cache_build)
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/v24_caches"))
+# Replace proximity-only relay activation with distinct tests. Original relay
+# functions remain the one-time completion handlers and update the existing HUD.
+relay_tick=[]
+for i,c in enumerate(relays):
+    x,z=center(c);area=f"x={x-2},y=-61,z={z-2},dx=4,dy=8,dz=4"; sc=f"#rchallenge{i}"
+    # Relay 1: hold the exposed position for 12 seconds.
+    # Relay 2: occupy two marked pressure pads in order.
+    # Relay 3: kill a marked guardian.
+    # Relay 4: reach the top of a short open-air stair tower.
+    put(f"relay/begin_{i}",[f"scoreboard players set {sc} glade 1","tellraw @a[tag=glade_runner,"+area+"] "+msg(["Hold the relay for twelve seconds without leaving.","Step on both gold pads in order.","Defeat the relay guardian.","Climb the steps to the emerald platform."][i],"yellow")])
+    relay_tick.append(f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 0 if entity @a[tag=glade_runner,{area}] run function glade:relay/begin_{i}")
+    if i==0:
+        relay_tick += [f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 1.. if entity @a[tag=glade_runner,{area}] run scoreboard players add {sc} glade 1",f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 1.. unless entity @a[tag=glade_runner,{area}] run scoreboard players set {sc} glade 0",f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 241.. run function glade:relay/{i}"]
+    elif i==1:
+        for u,v in [(x-1,z-1),(x+1,z+1)]:cache_build.append(setb(u,-61,v,"gold_block"))
+        relay_tick += [f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 1 if entity @a[tag=glade_runner,x={x-1},y=-60,z={z-1},dx=0,dy=1,dz=0] run scoreboard players set {sc} glade 2",f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 2 if entity @a[tag=glade_runner,x={x+1},y=-60,z={z+1},dx=0,dy=1,dz=0] run function glade:relay/{i}"]
+    elif i==2:
+        put(f"relay/begin_{i}",get(f"relay/begin_{i}").strip()+"\n"+f'summon glade:hollow {x+.5} -60 {z-1+.5} {{Tags:["glade_mob","glade_relay_guardian"],PersistenceRequired:1b}}')
+        relay_tick += [f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 1 unless entity @e[tag=glade_relay_guardian] if entity @a[tag=glade_runner,{area}] run function glade:relay/{i}"]
+    else:
+        cache_build += [setb(x-2,-60,z,"polished_tuff"),fill(x-1,z,x-1,z,-60,-59,"polished_tuff"),fill(x,z,x,z,-60,-58,"polished_tuff"),fill(x+1,z,x+1,z,-60,-57,"polished_tuff"),setb(x+2,-56,z,"emerald_block"),setb(x+2,-54,z,"light[level=15]")]
+        relay_tick += [f"execute if score #relay{i} glade matches 0 if score {sc} glade matches 1 if entity @a[tag=glade_runner,x={x+2},y=-55,z={z},dx=0,dy=1,dz=0] run function glade:relay/{i}"]
+    # Preserve the permanent lodestone/indicator at center, avoid any early
+    # activation through the old proximity-only code.
+    rt=get("round/tick").splitlines()
+    put("round/tick",[l for l in rt if not (f"#relay{i} glade matches 0" in l and f"function glade:relay/{i}" in l)])
+put("winter/v24_caches",cache_build)
+put("relay/challenges",relay_tick)
+put("round/tick",get("round/tick").strip()+"\n"+call("relay/challenges"))
+put("round/init",get("round/init").strip()+"\n"+"\n".join(f"scoreboard players set #rchallenge{i} glade 0" for i in range(4)))
+# Randomized sound events happen only outside the village and only to runners.
+events=[("entity.warden.heartbeat",.7,.65),("entity.ghast.scream",.35,.7),("ambient.cave",.8,.6),("entity.enderman.stare",.5,.8),("block.chain.break",.6,.65),("entity.zombie.step",.7,.55)]
+for i,(snd,vol,pitch) in enumerate(events):
+    put(f"horror/random_{i}",[f"execute as @a[tag=glade_runner] at @s unless entity @s[x=79,y=-61,z=79,dx=52,dy=30,dz=52] run playsound minecraft:{snd} ambient @s ~4 ~ ~-3 {vol} {pitch}"])
+put("horror/random_event",["execute store result score #horror_choice glade run random value 0..5","execute store result score #horror_wait glade run random value 400..1000"]+[f"execute if score #horror_choice glade matches {i} run function glade:horror/random_{i}" for i in range(6)])
+put("round/init",get("round/init").strip()+"\nscoreboard players set #horror_wait glade 600\nscoreboard players set #v24_elapsed glade 0\nscoreboard players set #escape glade 0")
+# Encounter escalation based on active hunt time, with a global population cap.
+# Spawn each extra hunter in a distinct district approach, never inside a safe area.
+escalation=[]
+for j,(kind,c) in enumerate([("hollow",(12,29)),("stalker",(25,14)),("krampus",(17,31)),("griever",(9,10))]):
+    x,z=center(c)
+    escalation.append(f'execute if score #v24_elapsed glade matches {3600+j*2400} if score #hunt glade matches 1 if score #v24_population glade matches ..29 run summon glade:{kind} {x+.5} -60 {z+.5} {{Tags:["glade_mob","glade_patrol"],PersistenceRequired:1b}}')
+# Territory-biased initial spawns add a small set of themed hunters.
+for kind,c in [("hollow",(6,16)),("krampus",(17,30)),("stalker",(27,24))]:
+    x,z=center(c)
+    put("horror/spawn",get("horror/spawn").strip()+"\n"+f'execute if score #v24_population glade matches ..29 run summon glade:{kind} {x+.5} -60 {z+.5} {{Tags:["glade_mob","glade_patrol"],PersistenceRequired:1b}}')
+put("horror/escalate",["scoreboard players add #v24_elapsed glade 1","scoreboard players remove #horror_wait glade 1","execute if score #horror_wait glade matches ..0 run function glade:horror/random_event","execute store result score #v24_population glade if entity @e[tag=glade_mob]"]+escalation)
+put("round/tick",get("round/tick").strip()+"\n"+call("horror/escalate"))
+# Final escape: activate only once, preserve exit eligibility and announce a chase.
+put("round/unlock",get("round/unlock").strip()+"\nexecute if score #escape glade matches 0 run function glade:round/escape")
+escape=["scoreboard players set #escape glade 1","title @a[tag=glade_runner] title "+msg("RUN FOR THE EXIT","dark_red"),"title @a[tag=glade_runner] subtitle "+msg("The labyrinth knows you are leaving.","red"),sound("entity.warden.roar","@a[tag=glade_runner]",1,.7),sound("music.dragon","@a[tag=glade_runner]",.85,1)]
+for kind,c in [("stalker",(32,17)),("griever",(30,16)),("krampus",(31,18))]:
+    x,z=center(c)
+    escape.append(f'summon glade:{kind} {x+.5} -60 {z+.5} {{Tags:["glade_mob","glade_escape"],PersistenceRequired:1b}}')
+put("round/escape",escape)
+# Escalate the cinematic with visible snow and a brief light flicker, restoring
+# village lighting before the event launches. Keep the village permanently safe.
+put("winter/flicker",[
+    setb(100,-55,85,"red_wool"),setb(110,-55,85,"red_wool"),setb(100,-55,95,"red_wool"),setb(110,-55,95,"red_wool"),
+    sound("block.note_block.bass","@a",1,.5),"particle minecraft:snowflake 105 -55 105 20 5 20 .08 100 force @a"
+])
+put("winter/restore_lights",[setb(x,-55,z,"lantern") for x,z in [(100,85),(110,85),(100,95),(110,95)]])
+put("winter/intro",get("winter/intro").strip()+"\nexecute if score #intro glade matches 60 run function glade:winter/flicker\nexecute if score #intro glade matches 100 run function glade:winter/restore_lights\nexecute if score #intro glade matches 160 run function glade:winter/flicker\nexecute if score #intro glade matches 280 run function glade:winter/restore_lights")
+put("winter/trigger",get("winter/trigger").strip()+"\nstopsound @a master minecraft:block.note_block.bell")
+put("help",["tellraw @s "+msg("THE GLADE v2.4 — The Cursed Labyrinth","gold"),"tellraw @s "+msg("Four unique relay challenges and the Drowned Temple trial unlock the east exit.","yellow"),"tellraw @s "+msg("Host: setup, winter/register, winter/arm. Safe areas have 120 seconds of occupied time.","green")])
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
