@@ -856,6 +856,29 @@ for x in range(0,M+9,16):
         foundation.append(fill(x,z,min(x+15,M+8),min(z+15,M),-74,-63,"deepslate"))
 put("winter/foundation",foundation)
 put("build/v21_finish_inner",get("build/v21_finish_inner").replace(call("winter/cistern"),call("winter/foundation")+"\n"+call("winter/cistern")).strip())
+
+# Enforce a real crossing rather than allowing players to walk around the basin.
+# Keep the district perimeter and its existing maze entrances; only the trial
+# objective requires ordered checkpoints over the water.
+checkpoints=[platforms[0],platforms[len(platforms)//3],platforms[2*len(platforms)//3],platforms[-1]]
+for i,(x,z) in enumerate(checkpoints):
+    trialbuild += [setb(x,-61,z,"gold_block")]
+    if i==0:trialbuild += [fill(ax-1,z,ax,z,-61,-61,"prismarine_bricks")]
+    if i==len(checkpoints)-1:trialbuild += [setb(x,-61,z,"emerald_block")]
+put("winter/cistern",trialbuild)
+# Require consecutive landings, on solid marked blocks, not swimming nearby.
+steps=[]
+for i,(x,z) in enumerate(checkpoints):
+    steps.append(f"execute if score #trial glade matches {i} as @a[tag=glade_runner,x={x},y=-60,z={z},dx=0,dy=1,dz=0] at @s if block ~ ~-1 ~ minecraft:{'emerald_block' if i==3 else 'gold_block'} run function glade:winter/trial_step_{i}")
+    put(f"winter/trial_step_{i}",[f"scoreboard players set #trial glade {i+1}","tellraw @a[tag=glade_runner] "+msg(f"Aquatic trial checkpoint {i+1}/4","aqua")]+(["execute if score #keys glade matches 4 run function glade:round/unlock"] if i==3 else []))
+put("winter/trial_tick",steps)
+put("round/unlock",get("round/unlock").replace("#trial glade matches 1","#trial glade matches 4").strip())
+put("round/tick",get("round/tick").replace("#trial glade matches 1","#trial glade matches 4").strip())
+# Remove large mushroom caps which were the last unintended covered areas.
+# Leave small upright fungal decorations instead of roof-like five-block caps.
+for p in root.glob("build/v21_*.mcfunction"):
+    p.write_text("\n".join(line for line in p.read_text().splitlines() if not (line.startswith("fill ") and line.endswith(" red_mushroom_block")))+"\n")
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
