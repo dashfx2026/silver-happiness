@@ -136,12 +136,12 @@ jobs:
                   "execute if block 105 -60 105 minecraft:bell",
                   "execute if block 81 -61 81 minecraft:spruce_planks",
                   "execute if block 99 -58 28 minecraft:water",
-                  "execute if block 0 -49 0 minecraft:polished_deepslate"
+                  "execute if block 0 -49 0 minecraft:deepslate_bricks"
               ]:
                   result=rcon(cmd)
                   if "Test passed" not in result: raise RuntimeError("World assertion failed: "+cmd+" "+result)
               for kind in ("krampus","lurker","angel"):
-                  rcon("summon glade:"+kind+" 105 -45 105")
+                  rcon("summon glade:"+kind+" "+("105 -58 32" if kind=="lurker" else "45 -43 105" if kind=="angel" else "105 -60 75"))
                   result=rcon("execute if entity @e[type=glade:"+kind+"]")
                   if "Test passed" not in result: raise RuntimeError("Entity assertion failed: "+kind+" "+result)
                   rcon("kill @e[type=glade:"+kind+"]")
