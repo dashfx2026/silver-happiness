@@ -305,6 +305,42 @@ s=s.replace(" @Override public void registerControllers", """ @Override public v
 p.write_text(s)
 p=Path("build.gradle");p.write_text(p.read_text().replace("2.0.0-alpha","2.2.0-alpha"))
 p=Path("src/main/resources/META-INF/neoforge.mods.toml");p.write_text(p.read_text().replace("2.0.0-alpha","2.2.0-alpha"))
+# Winter opening: physical snowy ridge facade, synchronized removal in four stages.
+facades=[]
+for side in range(4):
+    lines=[]; reveal=[]
+    for j in range(79,132):
+        height=14+int(4*abs(__import__("math").sin(j*.19+side)))
+        x,z=(79,j) if side==0 else (131,j) if side==1 else (j,79) if side==2 else (j,131)
+        # Keep facade separate from actual wall, on its village-facing side.
+        lines += [fill(x,z,x,z,-60,-61+height,"snow_block")]
+        reveal += [fill(x,z,x,z,-60,-61+height,"air")]
+        if j%6==0:
+            reveal += [f"particle minecraft:cloud {x} -53 {z} 0.5 3 0.5 0.1 25 force"]
+    put(f"winter/facade_{side}",lines)
+    put(f"winter/reveal_{side}",reveal)
+    facades.append(call(f"winter/facade_{side}"))
+put("winter/facade",facades)
+put("winter/register",["tag @a remove glade_host","tag @s add glade_host","scoreboard objectives add glade_bell minecraft.custom:minecraft.bell_ring","scoreboard players set @s glade_bell 0","tellraw @s "+msg("Host registered. Use /function glade:winter/arm when ready.","green")])
+put("winter/arm",["scoreboard players set #winter glade 1","scoreboard players set #intro glade 0","scoreboard players set @a glade_bell 0",call("gates/close"),call("winter/facade"),"time set day","weather clear","gamemode adventure @a","tp @a 105 -60 102"])
+put("winter/trigger",["scoreboard players set #winter glade 2","scoreboard players set #intro glade 0","stopsound @a music"])
+put("winter/intro",["scoreboard players add #intro glade 1","execute if score #intro glade matches 120 run "+sound("block.bell.use","@a",1,.5)]+[f"execute if score #intro glade matches {180+i*20} run function glade:winter/reveal_{i}" for i in range(4)]+["execute if score #intro glade matches 240 run "+sound("entity.warden.roar","@a",1,.65),"execute if score #intro glade matches 300 run "+sound("music.dragon","@a",1,1),"execute if score #intro glade matches 360 run title @a title "+msg("GOOD LUCK.","dark_red"),"execute if score #intro glade matches 440 run function glade:winter/launch"])
+put("winter/launch",["scoreboard players set #winter glade 3",call("round/init"),"title @a title "+msg("THE HUNT HAS BEGUN","dark_red")])
+put("winter/tick",["execute if score #winter glade matches 1 as @a[tag=glade_host,scores={glade_bell=1..},x=105,y=-60,z=105,distance=..5] run function glade:winter/trigger","execute if score #winter glade matches 1 run scoreboard players set @a glade_bell 0","execute if score #winter glade matches 2 run function glade:winter/intro","execute if score #winter glade matches 1..2 as @a[gamemode=!spectator] at @s unless entity @s[x=80,y=-61,z=80,dx=50,dy=30,dz=50] run tp @s 105 -60 102"])
+# Keep winter controller running even when round is inactive.
+ticktag=Path("src/main/resources/data/minecraft/tags/function/tick.json")
+if ticktag.exists():
+    tj=json.loads(ticktag.read_text())
+    if "glade:winter/tick" not in tj["values"]: tj["values"].append("glade:winter/tick")
+    ticktag.write_text(json.dumps(tj))
+else:
+    put("tick",get("tick").strip()+"\n"+call("winter/tick"))
+# Restore crops every 30 seconds during the hunt, excluding the water source.
+farm=["scoreboard players add #farm glade 1","execute if score #farm glade matches 600.. run function glade:winter/farm_reset"]
+put("winter/farm_tick",farm)
+put("winter/farm_reset",["scoreboard players set #farm glade 0",fill(110,111,117,117,-60,-60,"wheat[age=7]"),setb(113,-60,114,"air")])
+put("round/tick",get("round/tick").strip()+"\n"+call("winter/farm_tick"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
