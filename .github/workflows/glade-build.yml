@@ -138,7 +138,10 @@ jobs:
                   time.sleep(5)
               # Temporarily load the original test footprint; ring construction releases its chunks.
               rcon("forceload add 0 0 218 210")
+              rcon("forceload add -48 96 -1 111")
+              rcon("forceload add 240 96 271 111")
               time.sleep(8)
+              world_failures=[]
               for cmd in [
                   "execute if block 105 -44 105 minecraft:bell",
                   "execute if block 81 -45 81 minecraft:spruce_planks",
@@ -152,8 +155,12 @@ jobs:
                   "execute if block 169 -39 169 minecraft:polished_blackstone_bricks",
                   "execute if block 0 -33 0 minecraft:stone_bricks",
                   "execute if block 0 -63 0 minecraft:stone",
-                  "execute if block -1 -46 105 minecraft:snow_block",
-                  "execute if block -16 -61 105 minecraft:snow_block",
+                  "execute if block -3 -63 105 minecraft:stone",
+                  "execute if block -3 -45 105 minecraft:mossy_stone_bricks",
+                  "execute if block -39 -45 105 minecraft:mossy_stone_bricks",
+                  "execute if block -42 -33 105 minecraft:stone_bricks",
+                  "execute if block 252 -44 105 minecraft:crying_obsidian",
+                  "execute if block 255 -45 105 minecraft:snow_block",
                   "execute if block 100 -39 85 minecraft:lantern",
                   "execute if block 101 -39 85 minecraft:iron_chain",
                   "execute if block 27 -44 27 minecraft:barrel",
@@ -175,7 +182,8 @@ jobs:
                   "execute if block 90 -43 24 minecraft:gold_block"
               ]:
                   result=rcon(cmd)
-                  if "Test passed" not in result: raise RuntimeError("World assertion failed: "+cmd+" "+result)
+                  if "Test passed" not in result: world_failures.append(cmd+" "+result)
+              if world_failures: raise RuntimeError("World assertions failed: "+"; ".join(world_failures))
               for kind in ("griever","stalker","hollow","krampus","lurker","angel"):
                   rcon("summon glade:"+kind+" "+("105 -51 39" if kind=="lurker" else "45 -27 105" if kind=="angel" else "105 -44 75"))
                   result=rcon("execute if entity @e[type=glade:"+kind+"]")
