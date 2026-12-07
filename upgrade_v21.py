@@ -1,0 +1,298 @@
+from pathlib import Path
+import random, json, re, collections
+root=Path("src/main/resources/data/glade/function")
+java=Path("src/main/java/glade")
+def put(p,lines):
+    f=root/(p+".mcfunction")
+    f.parent.mkdir(parents=True,exist_ok=True)
+    f.write_text("\n".join(lines) + "\n" if not isinstance(lines,str) else lines+"\n",encoding="utf-8")
+def get(p): return (root/(p+".mcfunction")).read_text()
+def msg(s,c="gray"): return json.dumps({"text":s,"color":c},ensure_ascii=False)
+def box(x,z,r=0,y=-60,h=4): return f"x={x-r},y={y},z={z-r},dx={2*r},dy={h},dz={2*r}"
+def fill(x,z,X,Z,y,Y,b): return f"fill {x} {y} {z} {X} {Y} {Z} {b}"
+def setb(x,y,z,b): return f"setblock {x} {y} {z} {b}"
+def call(f): return "function glade:"+f
+def sound(s,sel="@a[tag=glade_runner]",vol=.8,pitch=.8): return f"execute as {sel} at @s run playsound minecraft:{s} master @s ~ ~ ~ {vol} {pitch}"
+rng=random.Random(592103)
+N=35; S=6; M=N*S; C=M//2
+cells={(x,z) for x in range(N) for z in range(N)}
+def region(x,z,n): return {(a,b) for a in range(x,x+n) for b in range(z,z+n)}
+gl=region(15,15,5)
+shelters=[region(x,z,3) for x,z in [(4,4),(28,4),(4,28),(28,28)]]
+themes=[region(x,z,3) for x,z in [(16,4),(4,16),(28,16),(16,28)]]
+reserved=gl.union(*shelters)
+outer=cells-reserved
+def neighbors(c):
+    x,z=c
+    return [(a,b) for a,b in [(x-1,z),(x+1,z),(x,z-1),(x,z+1)] if (a,b) in cells]
+def edge(a,b):return tuple(sorted((a,b)))
+def inside_edges(r):return {edge(a,b) for a in r for b in neighbors(a) if b in r}
+def center(c): return c[0]*S+3,c[1]*S+3
+def bounds(r):
+    return min(x for x,z in r)*S+1,min(z for x,z in r)*S+1,(max(x for x,z in r)+1)*S-1,(max(z for x,z in r)+1)*S-1
+# Stable backbone, with optional shortcuts. Safe rooms are separate leaves.
+seen={(0,0)}; stack=[(0,0)]; opened=set()
+while stack:
+    a=stack[-1]; opts=sorted(b for b in neighbors(a) if b in outer and b not in seen)
+    if not opts: stack.pop(); continue
+    b=rng.choice(opts); seen.add(b); opened.add(edge(a,b)); stack.append(b)
+assert seen==outer
+for r in themes: opened|=inside_edges(r)
+all_outer={edge(a,b) for a in outer for b in neighbors(a) if b in outer}
+extra=sorted(all_outer-opened); rng.shuffle(extra)
+opened.update(extra[:100])
+shifts=extra[100:124]
+opened|=inside_edges(gl)
+gates=[edge((17,15),(17,14)),edge((17,19),(17,20)),edge((15,17),(14,17)),edge((19,17),(20,17))]
+opened.update(gates)
+shelter_exits=[]
+for r in shelters:
+    opened|=inside_edges(r)
+    opts=sorted((a,b) for a in r for b in neighbors(a) if b in outer and (a,b) not in shelter_exits)
+    a,b=rng.choice(opts); shelter_exits.append((a,b)); opened.add(edge(a,b))
+# Every permanent exterior cell is reachable without using the shutters or Glade.
+check={(0,0)}; q=list(check)
+while q:
+    a=q.pop()
+    for b in neighbors(a):
+        if b in outer and edge(a,b) in opened and b not in check:check.add(b);q.append(b)
+assert check==outer
+# Replace old construction with scheduled batches to stay below command limits.
+build=[]
+for x in range(0,M+1,16):
+    for z in range(0,M+1,16):
+        X=min(x+15,M);Z=min(z+15,M)
+        build += [fill(x,z,X,Z,-60,-44,"air"),fill(x,z,X,Z,-62,-61,"cobbled_deepslate")]
+def wall(e):
+    (x,z),(a,b)=e
+    if x!=a: return a*S,z*S,a*S,(z+1)*S
+    return x*S,b*S,(x+1)*S,b*S
+def arch(w):
+    x,z,X,Z=w
+    if x==X:return x,z+1,X,Z-1
+    return x+1,z,X-1,Z
+def wallbuild(w,material="stone_bricks"):
+    x,z,X,Z=w
+    result=[fill(x,z,X,Z,-60,-49,material),fill(x,z,X,Z,-60,-59,"deepslate_bricks"),fill(x,z,X,Z,-51,-51,"cracked_stone_bricks"),fill(x,z,X,Z,-49,-49,"polished_deepslate")]
+    a,b=(x,(z+Z)//2) if x==X else ((x+X)//2,z)
+    result.append(fill(a,b,a,b,-57,-54,rng.choice(["mossy_stone_bricks","tuff_bricks","cracked_stone_bricks"])))
+    return result
+for w in [(0,0,0,M),(M,0,M,M),(0,0,M,0),(0,M,M,M)]:build+=wallbuild(w)
+all_edges={edge(a,b) for a in cells for b in neighbors(a)}
+for e in sorted(all_edges-opened-set(shifts)):build+=wallbuild(wall(e),rng.choice(["stone_bricks","stone_bricks","mossy_stone_bricks","tuff_bricks"]))
+# Pillars at intersections keep walls connected without closing walkways.
+for x in range(0,M+1,S):
+    for z in range(0,M+1,S):
+        # Do not litter interior rooms with columns.
+        if any(x0<x<x1 and z0<z<z1 for x0,z0,x1,z1 in [bounds(r) for r in [gl,*shelters,*themes]]):continue
+        build.append(fill(x,z,x,z,-60,-49,"deepslate_bricks"))
+# Glade and shelter dressing.
+def room_floor(r,block):
+    x,z,X,Z=bounds(r);return [fill(x,z,X,Z,-61,-61,block)]
+build+=room_floor(gl,"grass_block")
+build += [fill(C-2,91,C+2,119,-61,-61,"gravel"),fill(91,C-2,119,C+2,-61,-61,"gravel"),setb(C,-60,C,"beacon")]
+for x,z in [(94,94),(116,116),(94,116),(116,94)]:
+    build += [fill(x,z,x,z,-60,-56,"oak_log"),fill(x-2,z-2,x+2,z+2,-56,-55,"oak_leaves[persistent=true]"),fill(x-1,z-1,x+1,z+1,-54,-54,"oak_leaves[persistent=true]")]
+build += [fill(97,94,101,98,-61,-61,"farmland[moisture=7]"),fill(97,94,101,98,-60,-60,"wheat[age=7]"),setb(99,-61,96,"water"),setb(99,-60,96,"air"),setb(99,-60,101,"crafting_table"),setb(101,-60,101,"furnace"),fill(111,94,115,98,-56,-56,"spruce_planks"),fill(111,94,111,98,-60,-57,"oak_log"),fill(115,94,115,98,-60,-57,"oak_log"),setb(113,-60,96,"chest"),setb(113,-57,96,"lantern")]
+for i,r in enumerate(shelters):
+    x,z,X,Z=bounds(r); a,b=center((min(c[0] for c in r)+1,min(c[1] for c in r)+1))
+    build+=room_floor(r,"mossy_stone_bricks")
+    build += [fill(x,z,X,Z,-55,-55,"spruce_planks"),fill(a-2,b-2,a+2,b+2,-61,-61,"chiseled_stone_bricks"),setb(a,-60,b,"lantern"),setb(x+2,-60,z+2,"barrel"),setb(X-2,-60,Z-2,"barrel")]
+    for u,v in [(x+1,z+1),(X-1,Z-1),(x+1,Z-1),(X-1,z+1)]:
+        build += [fill(u,v,u,v,-60,-56,"stripped_spruce_log"),setb(u,-56,v,"lantern")]
+# Distinct districts: flooded cistern, burial hall, fungal ruins, machine hall.
+for i,r in enumerate(themes):
+    x,z,X,Z=bounds(r); a,b=(x+X)//2,(z+Z)//2
+    build+=room_floor(r,["prismarine_bricks","chiseled_deepslate","mossy_stone_bricks","polished_tuff"][i])
+    if i==0:
+        build += [fill(a-4,b-4,a+4,b+4,-60,-60,"water"),fill(a-1,z,a+1,Z,-60,-60,"stone_bricks"),fill(x,b-1,X,b+1,-60,-60,"stone_bricks")]
+    elif i==1:
+        build += [fill(x,z,X,Z,-53,-53,"deepslate_bricks")]
+        for u in [x+3,X-3]:
+            for v in [z+3,Z-3]:
+                build += [fill(u,v,u+1,v+2,-60,-60,"polished_deepslate"),setb(u,-59,v,"skeleton_skull")]
+    elif i==2:
+        for u,v in [(x+3,z+3),(X-3,Z-3),(x+3,Z-3),(X-3,z+3)]:
+            build += [fill(u,v,u,v,-60,-57,"mushroom_stem"),fill(u-2,v-2,u+2,v+2,-56,-56,"red_mushroom_block"),setb(u,-57,v,"shroomlight")]
+    else:
+        build += [fill(x,z,X,Z,-53,-53,"deepslate_tiles")]
+        for u,v in [(x+3,z+3),(X-3,Z-3),(x+3,Z-3),(X-3,z+3)]:
+            build += [fill(u,v,u,v,-60,-55,"copper_block"),setb(u,-54,v,"redstone_lamp")]
+# Four relays, spread away from spawn.
+relays=[(2,2),(32,2),(2,32),(32,32)]
+for i,c in enumerate(relays):
+    x,z=center(c)
+    build += [fill(x-1,z-1,x+1,z+1,-61,-61,"chiseled_stone_bricks"),setb(x,-60,z,"lodestone"),setb(x,-59,z,"sea_lantern")]
+    put(f"relay/{i}",[f"scoreboard players set #relay{i} glade 1","scoreboard players add #keys glade 1",setb(x,-59,z,"emerald_block"),"tellraw @a[tag=glade_runner] "+msg(f"Relay {i+1} activated!","green"),"execute if score #keys glade matches 4 run function glade:round/unlock"])
+# Permanent exit off east side.
+exit_z=C
+build += [fill(M+1,exit_z-2,M+8,exit_z+2,-61,-61,"stone_bricks"),fill(M+1,exit_z-2,M+8,exit_z+2,-60,-56,"air"),fill(M+1,exit_z-3,M+8,exit_z-3,-60,-55,"stone_bricks"),fill(M+1,exit_z+3,M+8,exit_z+3,-60,-55,"stone_bricks"),fill(M+8,exit_z-2,M+8,exit_z+2,-60,-55,"stone_bricks")]
+# Four-block-high solid shutters with actual powered redstone lamps. Internal gates close only when clear.
+def shutter(kind,i,e):
+    x,z,X,Z=arch(wall(e)); w=(x,z,X,Z)
+    # signal floor, solid shutter, power indicator overhead, arch lintel
+    build.extend([fill(x,z,X,Z,-56,-49,"polished_deepslate"),fill(x,z,X,Z,-55,-55,"redstone_lamp")])
+    open_lines=[fill(x,z,X,Z,-61,-61,"redstone_block"),fill(x,z,X,Z,-56,-56,"redstone_block"),fill(x,z,X,Z,-60,-57,"air")]
+    close_lines=[fill(x,z,X,Z,-61,-61,"polished_deepslate"),fill(x,z,X,Z,-56,-56,"polished_deepslate"),fill(x,z,X,Z,-60,-57,"iron_block")]
+    put(f"{kind}/open_{i}",open_lines)
+    put(f"{kind}/close_{i}",close_lines)
+    if kind=="shift":
+        # Delay closing if anyone is in the threshold (checked every tick).
+        put(f"shift/request_{i}",[f"scoreboard players set #gate{i} glade 1"])
+        put(f"shift/cancel_{i}",[f"scoreboard players set #gate{i} glade 0",call(f"shift/open_{i}")])
+    return w
+for i,e in enumerate(gates):shutter("gates",i,e)
+shift_boxes=[shutter("shift",i,e) for i,e in enumerate(shifts)]
+put("gates/open",[call(f"gates/open_{i}") for i in range(4)])
+put("gates/close",[call(f"gates/close_{i}") for i in range(4)])
+put("gates/install",[call("gates/open")])
+for p in [0,1]:
+    put("shift/pattern_"+("a" if p==0 else "b"),[call(f"shift/{'cancel' if i%2==p else 'request'}_{i}") for i in range(len(shifts))])
+put("shift/install",[call("shift/pattern_a")])
+gate_tick=[]
+for i,(x,z,X,Z) in enumerate(shift_boxes):
+    guard=f"x={x-1},y=-60,z={z-1},dx={X-x+2},dy=4,dz={Z-z+2}"
+    gate_tick.append(f"execute if score #gate{i} glade matches 1 unless entity @a[{guard}] unless entity @e[tag=glade_mob,{guard}] run function glade:shift/finish_{i}")
+    put(f"shift/finish_{i}",[call(f"shift/close_{i}"),f"scoreboard players set #gate{i} glade 0"])
+put("shift/tick",gate_tick)
+# Trap selection: no relays, rooms, shutter endpoints or exit.
+excluded=reserved.union(*themes,set(relays),{c for e in shifts+gates for c in e})
+eligible=sorted(outer-excluded);rng.shuffle(eligible)
+trap_cells=eligible[:54]
+# Distinct color warning floor and a safe bypass on at least one side.
+install=[];tick=[];reset=[]
+for i,c in enumerate(trap_cells):
+    x,z=center(c); s=f"#t{i}"; kind=i%3; tile=["cracked_stone_bricks","cut_copper","magma_block"][kind]
+    # Non-damaging orange terracotta marker rather than continuously damaging magma.
+    if kind==2:tile="orange_terracotta"
+    rect=box(x,z,0); area=f"x={x-1},y=-60,z={z-1},dx=2,dy=3,dz=2"
+    hit=f"x={x-1},y=-60,z={z-1},dx=2,dy=3,dz=2"
+    install += [f"scoreboard players set {s} glade 0",fill(x-1,z-1,x+1,z+1,-61,-61,tile)]
+    reset += [f"scoreboard players set {s} glade 0"]
+    tick += [f"execute if score {s} glade matches 1.. run scoreboard players remove {s} glade 1",f"execute if score {s} glade matches 0 if entity @a[tag=glade_runner,{area}] run function glade:trap/t{i}_trigger",f"execute if score {s} glade matches 0 if entity @e[tag=glade_mob,{area}] run function glade:trap/t{i}_trigger"]
+    trigger=[f"scoreboard players set {s} glade 200",f"execute positioned {x} -60 {z} run playsound minecraft:block.stone_pressure_plate.click_on block @a[distance=..14] ~ ~ ~ 1 0.65"]
+    if kind==0:
+        install += [fill(x-1,z-1,x+1,z+1,-63,-63,"cobbled_deepslate")]
+        # 2x2 hole and intact outer ledges.
+        trigger += [fill(x-1,z-1,x,z,-62,-61,"air"),f"execute as @a[tag=glade_runner,x={x-1},y=-60,z={z-1},dx=1,dy=3,dz=1] run damage @s 4 minecraft:fall",f"execute as @e[tag=glade_mob,x={x-1},y=-60,z={z-1},dx=1,dy=3,dz=1] run damage @s 4 minecraft:fall",setb(x-1,-62,z-1,"cobbled_deepslate")]
+        pit=f"x={x-1},y=-63,z={z-1},dx=1,dy=1,dz=1"
+        tick += [f"execute if score {s} glade matches 1 if entity @a[{pit}] run scoreboard players set {s} glade 2",f"execute if score {s} glade matches 1 if entity @e[tag=glade_mob,{pit}] run scoreboard players set {s} glade 2",f"execute if score {s} glade matches 1 run function glade:trap/t{i}_reset"]
+        put(f"trap/t{i}_reset",[fill(x-1,z-1,x,z,-62,-62,"cobbled_deepslate"),fill(x-1,z-1,x,z,-61,-61,tile)])
+        reset += [call(f"trap/t{i}_reset")]
+    elif kind==1:
+        # A visible dispenser and powered pulse, with room to skirt around.
+        u=x-2;v=z
+        install += [setb(u,-59,v,'dispenser[facing=east]{Items:[{Slot:0b,id:"minecraft:arrow",count:64}]}'),setb(u,-58,v,"air")]
+        trigger += [f"item replace block {u} -59 {v} container.0 with minecraft:arrow 64",setb(u,-58,v,"redstone_block")]
+        for t in [190,170,150]:tick += [f"execute if score {s} glade matches {t} run "+setb(u,-58,v,"air")]
+        for t in [180,160]:tick += [f"execute if score {s} glade matches {t} run "+setb(u,-58,v,"redstone_block")]
+        reset += [setb(u,-58,v,"air")]
+    else:
+        trigger += [f"execute positioned {x} -60 {z} run playsound minecraft:entity.tnt.primed block @a[distance=..18] ~ ~ ~ 1 0.8"]
+        tick += [f"execute if score {s} glade matches 170 run function glade:trap/t{i}_blast"]
+        put(f"trap/t{i}_blast",[f"particle minecraft:explosion_emitter {x+.5} -60 {z+.5} 0 0 0 0 1 force",f"execute positioned {x} -60 {z} run playsound minecraft:entity.generic.explode block @a[distance=..24] ~ ~ ~ 1 0.8",f"execute as @a[tag=glade_runner,{hit}] run damage @s 10 minecraft:explosion",f"execute as @e[tag=glade_mob,{hit}] run damage @s 10 minecraft:explosion"])
+    put(f"trap/t{i}_trigger",trigger)
+put("trap/install",install);put("trap/tick",tick);put("trap/reset",reset)
+# Shelters: global timer per room, starts on first runner entry and never refreshes until round reset.
+rest_tick=[];rest_reset=[];rest_install=[]
+for i,(r,(a,b)) in enumerate(zip(shelters,shelter_exits)):
+    x,z,X,Z=bounds(r);u,v=center(b);cx,cz=(x+X)//2,(z+Z)//2
+    sel=f"x={x},y=-62,z={z},dx={X-x},dy=16,dz={Z-z}"
+    sc=f"#rest{i}"; bar=f"glade:rest{i}"
+    rest_install += [f"bossbar add {bar} "+msg(f"SHELTER {i+1} — remaining","aqua"),f"bossbar set {bar} max 2400",f"bossbar set {bar} color blue"]
+    rest_reset += [f"scoreboard players set {sc} glade -1",f"bossbar set {bar} players",setb(cx,-60,cz,"lantern")]
+    # Timer decrements once per tick, even if everyone leaves.
+    rest_tick += [f"execute if score {sc} glade matches -1 if entity @a[tag=glade_runner,{sel}] run function glade:rest/start_{i}",f"execute if score {sc} glade matches 1.. run scoreboard players remove {sc} glade 1",f"execute if score {sc} glade matches 1.. run bossbar set {bar} players @a[tag=glade_runner,{sel}]",f"execute if score {sc} glade matches 1.. store result bossbar {bar} value run scoreboard players get {sc} glade",f"execute if score {sc} glade matches 600 run tellraw @a[tag=glade_runner,{sel}] "+msg("Shelter fails in 30 seconds.","gold"),f"execute if score {sc} glade matches 200 run tellraw @a[tag=glade_runner,{sel}] "+msg("SHELTER FAILING — 10 SECONDS","red"),f"execute if score {sc} glade matches 0 run function glade:rest/expire_{i}",f"execute if score {sc} glade matches -1 run tp @e[tag=glade_mob,{sel}] {u+.5} -60 {v+.5}",f"execute if score {sc} glade matches 1.. run tp @e[tag=glade_mob,{sel}] {u+.5} -60 {v+.5}",f"execute if score {sc} glade matches 1.. run effect give @a[tag=glade_runner,{sel}] resistance 1 4 true"]
+    put(f"rest/start_{i}",[f"scoreboard players set {sc} glade 2400",f"tellraw @a[tag=glade_runner,{sel}] "+msg("Temporary refuge: two minutes. It will never reopen this round.","aqua")])
+    put(f"rest/expire_{i}",[f"scoreboard players set {sc} glade -2",f"bossbar set {bar} players",setb(cx,-60,cz,"air"),f"tellraw @a[tag=glade_runner,{sel}] "+msg("SANCTUARY LOST. RUN.","dark_red"),sound("block.beacon.deactivate",f"@a[tag=glade_runner,{sel}]",1,.5)])
+put("rest/install",rest_install);put("rest/reset",rest_reset);put("rest/tick",rest_tick);put("rest/hide",[f"bossbar set glade:rest{i} players" for i in range(4)])
+# Atmosphere: dark roof sections, lanterns, localized sounds.
+for c in eligible[54:100]:
+    x,z=center(c)
+    build += [fill(x-2,z-2,x+2,z+2,-54,-54,"deepslate_tiles"),setb(x,-55,z,"chain"),setb(x,-56,z,"soul_lantern[hanging=true]")]
+# Spawn spread; do not spawn on traps, rest, or relays.
+spawn_cells=eligible[100:116]
+spawn=["difficulty normal"]
+for i,c in enumerate(spawn_cells):
+    x,z=center(c); kind=["griever","stalker","griever","hollow"][i%4]; tag={"griever":"griever","stalker":"stalker","hollow":"brute"}[kind]
+    spawn += [f'summon glade:{kind} {x+.5} -60 {z+.5} {{Tags:["glade_mob","glade_{tag}"],PersistenceRequired:1b}}']
+spawn += ["effect give @e[tag=glade_mob] minecraft:fire_resistance infinite 0 true","execute store result score #mobs glade if entity @e[tag=glade_mob]","execute if entity @e[tag=glade_mob] run function glade:horror/released"]
+put("horror/spawn",spawn)
+# Keep day/night timings and proximity HUD. Replace coordinate-dependent functions.
+exit_fill=fill(M,C-2,M,C+2,-60,-57,"crying_obsidian")
+put("round/unlock",[exit_fill.replace("crying_obsidian","air"),"tellraw @a[tag=glade_runner] "+msg(f"ALL RELAYS ACTIVE! Escape east at X{M} Z{C}.","green")])
+init=get("round/init")
+init=re.sub(r"setblock (?:15|111) -59 (?:15|111) sea_lantern\n","",init)
+init=re.sub(r"fill 126 -60 61 126 -57 65 crying_obsidian",exit_fill,init)
+init=init.replace("function glade:gates/open","\n".join(setb(*[center(c)[0],-59,center(c)[1]],"sea_lantern") for c in relays)+"\nfunction glade:rest/reset\nfunction glade:gates/open")
+init=init.replace("function glade:trap/reset","function glade:trap/reset")
+put("round/init",init.strip())
+for name in ["round/enroll","round/tick"]:
+    t=get(name).replace("63 -60 60",f"{C} -60 {C-3}")
+    if name.endswith("tick"):
+        t=t.replace("x=0,y=-62,z=0,dx=134,dy=26,dz=126",f"x=0,y=-63,z=0,dx={M+8},dy=20,dz={M}")
+        for i,c in enumerate(relays):
+            x,z=center(c)
+            t=re.sub(rf"(#relay{i} glade matches 0 if entity @a\[tag=glade_runner,)x=\d+,y=-61,z=\d+,dx=4,dy=4,dz=4",rf"\g<1>x={x-2},y=-61,z={z-2},dx=4,dy=4,dz=4",t)
+        t=t.replace("x=128,y=-61,z=61,dx=5,dy=5,dz=4",f"x={M+2},y=-61,z={C-2},dx=5,dy=5,dz=4")
+        t=t.replace("kill @e[tag=glade_mob,x=49,y=-61,z=49,dx=28,dy=13,dz=28]",f"tp @e[tag=glade_mob,x=91,y=-61,z=91,dx=28,dy=13,dz=28] {C} -60 87\neffect give @a[tag=glade_runner,x=91,y=-61,z=91,dx=28,dy=13,dz=28] resistance 1 4 true\nfunction glade:rest/tick\nfunction glade:shift/tick\nscoreboard players add #ambient glade 1\nexecute if score #ambient glade matches 600.. run function glade:horror/dread")
+    put(name,t.strip())
+put("horror/dread",["scoreboard players set #ambient glade 0","execute as @a[tag=glade_runner] at @s unless entity @s[x=91,y=-61,z=91,dx=28,dy=13,dz=28] run playsound minecraft:ambient.cave ambient @s ~ ~ ~ 0.65 0.65","execute if score #hunt glade matches 1 as @e[tag=glade_mob] at @s run playsound minecraft:entity.warden.heartbeat hostile @a[tag=glade_runner,distance=..14] ~ ~ ~ 0.55 0.8"])
+for name in ["stop","round/win"]:
+    put(name,get(name).strip()+"\nfunction glade:rest/hide")
+# Rebuild staging, with all construction commands split into manageable batches.
+put("setup_inner",[f"forceload add 0 0 {M+8} {M}","scoreboard players set #state glade 0","scoreboard players set #build glade 1","scoreboard players set #ready glade 0","schedule function glade:build/v21_0 5s replace","tellraw @a "+msg("Building THE GLADE: 211 x 211. Stay clear.","gold")])
+for i in range(0,len(build),240):
+    n=i//240
+    put(f"build/v21_{n}",[f"execute in minecraft:overworld run function glade:build/v21_{n}_inner"])
+    lines=build[i:i+240]
+    lines += [f"schedule function glade:build/v21_{n+1} 1s replace"] if i+240<len(build) else ["schedule function glade:build/v21_finish 1s replace"]
+    put(f"build/v21_{n}_inner",lines)
+put("build/v21_finish",["execute in minecraft:overworld run function glade:build/v21_finish_inner"])
+put("build/v21_finish_inner",[exit_fill,call("gates/install"),call("shift/install"),call("shift/tick"),call("trap/install"),call("rest/install"),call("rest/reset"),"scoreboard players set #build glade 0","scoreboard players set #ready glade 1","tellraw @a "+msg("THE GLADE is ready. /function glade:start","green"),f"tp @a[gamemode=creative] {C} -59 {C-3}"])
+put("upgrade_inner",["tellraw @s "+msg("v2.1 requires a fresh Superflat world. Use /function glade:setup.","yellow")])
+put("round/start",["execute if score #ready glade matches 1 in minecraft:overworld run function glade:round/init","execute unless score #ready glade matches 1 run tellraw @s "+msg("Build the maze first: /function glade:setup","red")])
+put("help",["tellraw @s "+msg("THE GLADE v2.1: setup, start, stop, join, status, reset, test_mobs, test_clear, test_night.","gold"),"tellraw @s "+msg("Four relays. 54 traps: cracked stone pitfalls, copper arrow traps, orange blast tiles. Each refuge lasts 120 seconds total.","yellow")])
+# Native creature balance, target-only health bars and non-refreshing darkness.
+p=java/"Glade.java";s=p.read_text().replace("42,.30,7,30,.1","46,.225,7,30,.15").replace("24,.37,4,38,.1","26,.30,3,38,.05").replace("64,.23,10,22,.6","80,.14,13,22,.75");p.write_text(s)
+p=java/"Hunter.java";s=p.read_text().replace("import net.minecraft.server.level.ServerLevel;","""import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.world.BossEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;""")
+s=s.replace('private final AnimatableInstanceCache cache=', 'private final ServerBossEvent healthBar = new ServerBossEvent(Component.literal("Hunter"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);\n private final AnimatableInstanceCache cache=')
+s=s.replace("new MeleeAttackGoal(this,1.15,true)","new MeleeAttackGoal(this,1.0,true)")
+s=s.replace("return super.doHurtTarget(level,target);","""boolean hit = super.doHurtTarget(level,target);
+  if (hit && getType() == Glade.STALKER.get() && target instanceof Player player && !player.hasEffect(MobEffects.DARKNESS))
+   player.addEffect(new MobEffectInstance(MobEffects.DARKNESS,40,0,false,false,true));
+  return hit;""")
+s=s.replace(" @Override public void registerControllers", """ @Override public void tick(){
+  super.tick();
+  if (!(level() instanceof ServerLevel server)) return;
+  if (!isAlive()) { healthBar.removeAllPlayers(); return; }
+  if (tickCount % 5 != 0) return;
+  healthBar.setName(Component.literal(getName().getString()+"  "+(int)Math.ceil(getHealth())+" / "+(int)getMaxHealth()+" HP"));
+  healthBar.setProgress(Math.max(0f,Math.min(1f,getHealth()/getMaxHealth())));
+  for (ServerPlayer player : server.players()){
+   boolean visible = player.isAlive() && !player.isSpectator() && player.distanceToSqr(this) <= 144
+     && player.hasLineOfSight(this)
+     && player.getLookAngle().dot(position().add(0,getBbHeight()*.5,0).subtract(player.getEyePosition()).normalize()) > .96;
+   if (visible) healthBar.addPlayer(player); else healthBar.removePlayer(player);
+  }
+ }
+ @Override public void remove(Entity.RemovalReason reason){
+  healthBar.removeAllPlayers();
+  super.remove(reason);
+ }
+ @Override public void registerControllers""")
+p.write_text(s)
+p=Path("build.gradle");p.write_text(p.read_text().replace("2.0.0-alpha","2.1.0-alpha"))
+p=Path("src/main/resources/META-INF/neoforge.mods.toml");p.write_text(p.read_text().replace("2.0.0-alpha","2.1.0-alpha"))
+# Static checks.
+for f in root.rglob("*.mcfunction"):
+    for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
+        assert (root/(ref+".mcfunction")).exists(),(f,ref)
+assert len(trap_cells)==54 and len(shifts)==24 and len(shelters)==4
+print(f"Generated {M+1} x {M+1} maze, {len(outer)} connected exterior cells, {len(build)} construction commands, 54 traps, 24 shutters, 4 temporary shelters.")
