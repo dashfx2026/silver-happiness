@@ -2026,6 +2026,63 @@ for i,c in enumerate(relays):
     x,z=center(c)
     put("relay/beacons",get("relay/beacons").strip()+f"\nexecute if score #relay{i} glade matches 0 if score #discovered{i} glade matches 0 positioned {x} -60 {z} if entity @a[tag=glade_runner,distance=..7] run function glade:relay/discover_{i}")
 
+
+# v2.6.1: optional aquatic course, reliable physical contact and relay clearance.
+put("round/unlock",[l for l in get("round/unlock").splitlines() if "unless score #trial" not in l])
+put("round/tick",get("round/tick").replace("if score #keys glade matches 4 if score #trial glade matches 4","if score #keys glade matches 4").strip())
+# Use position relative to the actual player's feet; no zero-volume selector.
+# Only the four marked checkpoints are required, not every intervening tile.
+old=[l for l in get("winter/trial_tick").splitlines() if "run function glade:winter/course_" not in l]
+marked=sorted(marks)
+for stage,i in enumerate(marked):
+    x,z,y=course[i]
+    old.append(f"execute if score #trial_lock glade matches 1 if score #course glade matches {stage} as @a[tag=glade_runner] at @s if block ~ ~-0.15 ~ {'emerald_block' if i==count-1 else 'gold_block'} positioned {x+.5} {y+1} {z+.5} if entity @s[distance=..1.15] run function glade:winter/course_{i}")
+    put(f"winter/course_{i}",[f"scoreboard players set #course glade {stage+1}",f"scoreboard players set #trial glade {stage+1}","tellraw @a[tag=glade_runner] "+msg(f"Drowned Temple checkpoint {stage+1}/4","aqua")]+([call("winter/trial_open"),"kill @e[tag=glade_aquatic]"] if stage==3 else []))
+put("winter/trial_tick",old)
+# Five seconds of actual contact; test both platform blocks individually.
+float_tick=[]
+for i,(x,z,y) in enumerate(course):
+    if i in marks:continue
+    px,pz,py=course[i-1]
+    u=x+(1 if px>x else -1 if px<x else 0);v=z+(1 if pz>z else -1 if pz<z else 0)
+    sc=f"#float{i}";occ=f"#occupied{i}"
+    float_tick.append(f"scoreboard players set {occ} glade 0")
+    for a,b in set([(x,z),(u,v)]):
+        float_tick.append(f"execute as @a[tag=glade_runner] at @s if block ~ ~-0.15 ~ dark_prismarine positioned {a+.5} {y+1} {b+.5} if entity @s[distance=..0.85] run scoreboard players set {occ} glade 1")
+    float_tick += [f"execute if score {sc} glade matches 0..99 if score {occ} glade matches 1 run scoreboard players add {sc} glade 1",f"execute if score {sc} glade matches 1..99 if score {occ} glade matches 0 run scoreboard players set {sc} glade 0",f"execute if score {sc} glade matches 100 run function glade:winter/float_drop_{i}",f"execute if score {sc} glade matches 101.. run scoreboard players add {sc} glade 1",f"execute if score {sc} glade matches 180.. if score {occ} glade matches 0 run function glade:winter/float_reset_{i}"]
+put("winter/float_tick",float_tick)
+# Reapply marked blocks after widened platforms; never overwrite checkpoints.
+put("winter/cistern",get("winter/cistern").strip()+"\n"+"\n".join(setb(course[i][0],course[i][2],course[i][1],"emerald_block" if i==count-1 else "gold_block") for i in marked))
+# An accessible exit pad at the basin entrance cancels the optional trial.
+# No death or reset of relay progress necessary.
+put("winter/trial_lock",get("winter/trial_lock").replace("Follow the illuminated platforms in order. Every landing counts. Reach all four gold/emerald checkpoints.","Optional trial: reach the four marked checkpoints in order. Step on the redstone pad near the first landing to abandon.").strip())
+# Allow voluntary retreat via the first landing after a short grace period,
+# only when the player steps onto a separate marked pad beside it.
+x,z,y=course[0]
+abortx=x-2
+put("winter/cistern",get("winter/cistern").strip()+"\n"+setb(abortx,y,z,"redstone_block")+"\n"+fill(abortx,z,abortx,z,y+1,y+2,"air"))
+put("winter/trial_tick",get("winter/trial_tick").strip()+f"\nexecute if score #trial_lock glade matches 1 as @a[tag=glade_runner] at @s if block ~ ~-0.15 ~ redstone_block positioned {abortx+.5} {y+1} {z+.5} if entity @s[distance=..1.15] run function glade:winter/trial_abort")
+# Keep overhead beacon base, but remove the obstructing support column
+# from both Sequence pads and reserve player headroom.
+clear=[]
+x,z=center(relays[1])
+for u,v in [(x-1,z-1),(x+1,z+1)]:
+    clear += [setb(u,-61,v,"gold_block"),fill(u,v,u,v,-60,-57,"air")]
+put("relay/clearance",clear)
+put("build/ring_finish",get("build/ring_finish").replace(call("relay/beam_reset"),call("relay/clearance")+"\n"+call("relay/beam_reset")).strip())
+# Lower only creature-specific audio, not relay signals.
+for kind in variants:
+    for phase,factor in [("approach",.65),("hurt",.8),("death",.85)]:
+        n=f"audio/{kind}/{phase}"
+        put(n,re.sub(r"(~ ~ ~ )([\d.]+)( [\d.]+ 0)",lambda m:m[1]+str(round(float(m[2])*factor,3))+m[3],get(n)).strip())
+# Sidebar uses display names and blank number formatting, supported by modern Minecraft.
+hud=['scoreboard objectives modify glade_objectives numberformat blank']
+for i,name in enumerate(relay_names):
+    k=f"relay_{i}"
+    hud += [f"scoreboard players set {k} glade_objectives {5-i}",f"scoreboard players display name {k} glade_objectives "+msg("○ "+name,"gray"),f"execute if score #relay{i} glade matches 1 run scoreboard players display name {k} glade_objectives "+msg("✓ "+name,"green")]
+hud += ["scoreboard players set exit_status glade_objectives 1","scoreboard players display name exit_status glade_objectives "+msg("EXIT SEALED","red"),"execute if score #escape glade matches 1 run scoreboard players display name exit_status glade_objectives "+msg("EXIT UNLOCKED","green")]
+put("round/objectives",hud)
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -2042,7 +2099,7 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.6.0-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.6.1-alpha"))
 
 
 # v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
