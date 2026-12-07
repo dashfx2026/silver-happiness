@@ -26,6 +26,26 @@ jobs:
       - name: Generate v2.2 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
+      - name: Configure dedicated development server
+        working-directory: project
+        run: |
+          cat >> build.gradle <<'GRADLE'
+
+          neoForge {
+              runs {
+                  server {
+                      server()
+                      gameDirectory = project.file('run')
+                      programArgument '--nogui'
+                  }
+              }
+              mods {
+                  maybeCreate('glade').sourceSet(sourceSets.main)
+              }
+          }
+          GRADLE
+          gradle --no-daemon tasks --all > server-tasks.txt
+          grep -E '^runServer([[:space:]]|$)' server-tasks.txt
       - name: Compile mod
         working-directory: project
         run: |
@@ -75,8 +95,12 @@ jobs:
                           errors.append(line.strip())
           threading.Thread(target=collect,daemon=True).start()
           try:
-              if not ready.wait(420):
-                  raise RuntimeError("Dedicated server did not reach ready state; inspect server-smoke.log")
+              deadline = time.monotonic() + 420
+              while not ready.wait(1):
+                  if proc.poll() is not None:
+                      raise RuntimeError(f"Server launch exited early with code {proc.returncode}; inspect server-smoke.log")
+                  if time.monotonic() >= deadline:
+                      raise RuntimeError("Dedicated server did not reach ready state; inspect server-smoke.log")
               time.sleep(3)
               if errors:
                   raise RuntimeError("Minecraft rejected functions: "+repr(errors))
