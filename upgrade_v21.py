@@ -1667,6 +1667,90 @@ put("winter/trigger",get("winter/trigger").strip()+"\nclear @a minecraft:snowbal
 # Correct the earlier deep-water guard's exact final source variant.
 put("round/tick",get("round/tick").replace("x=0,y=-63,z=0,dx=218,dy=44,dz=210","x=-45,y=-75,z=-45,dx=304,dy=65,dz=300").strip())
 
+
+# v2.5 stage 3: party activities and original lore. Use short arrangements of
+# public-domain melodies, played as positional-independent note block chimes.
+songs=[
+("Jingle Bells",[4,4,4,None,4,4,4,None,4,7,0,2,4,None,None,None,5,5,5,5,5,4,4,4,4,2,2,4,2,7,None,None]),
+("Deck the Halls",[7,5,4,2,0,2,4,0,2,4,5,2,4,2,0,None,7,5,4,2,0,2,4,0,2,4,5,2,4,2,0,None]),
+("Silent Night",[7,9,7,4,None,None,7,9,7,4,None,None,14,14,11,None,12,12,7,None,None,None,9,9,12,11,9,7,9,7,4,None]),
+("We Wish You a Merry Christmas",[7,12,12,14,12,11,9,9,9,14,14,16,14,12,11,7,7,16,16,17,16,14,12,9,7,7,9,14,11,12,None,None]),
+("God Rest Ye Merry Gentlemen",[0,0,7,7,5,3,2,0,10,0,2,3,5,7,None,None,0,0,7,7,5,3,2,0,10,0,2,3,5,7,None,None]),
+("Carol of the Bells",[3,2,3,0,3,2,3,0,3,2,3,0,3,2,3,0,7,5,7,3,7,5,7,3,7,5,7,3,7,5,7,3])
+]
+# Notes span at most 17 semitones, within the vanilla two-octave pitch range.
+fest=["scoreboard players add #festive_clock glade 1"]
+for i,(name,notes) in enumerate(songs):
+    cmds=[]
+    for k,n in enumerate(notes):
+        if n is None:continue
+        pitch=2**((n-8)/12)
+        cmds.append(f"execute if score #festive_clock glade matches {1+k*9} run "+sound("block.note_block.chime","@a",.65,round(pitch,4)))
+        if k%4==0:cmds.append(f"execute if score #festive_clock glade matches {1+k*9} run "+sound("block.note_block.harp","@a",.3,round(pitch/1.2599,4)))
+    put(f"winter/song_{i}",cmds)
+    fest.append(f"execute if score #festive_song glade matches {i} run function glade:winter/song_{i}")
+fest += ["execute if score #festive_clock glade matches 340.. run scoreboard players add #festive_song glade 1","execute if score #festive_clock glade matches 340.. run scoreboard players set #festive_clock glade 0","execute if score #festive_song glade matches 6.. run scoreboard players set #festive_song glade 0","particle minecraft:snowflake 105 -53 105 23 5 23 .015 18 normal @a"]
+for x,z in houses:fest.append(f"execute if score #festive_clock glade matches 1 run particle minecraft:campfire_cosy_smoke {x+1} -49 {z+1} .1 .25 .1 .01 2 normal @a")
+put("winter/festive_tick",fest)
+put("winter/arm",get("winter/arm").strip()+"\nscoreboard players set #festive_song glade 0\nscoreboard objectives add glade_snow dummy\nscoreboard objectives add glade_archery dummy\nscoreboard players set @a glade_snow 0\nscoreboard players set @a glade_archery 0")
+# Snowball minigame: detect projectile contact before vanilla removes it.
+# Exclude its thrower via the projectile's owner relation. Use player-only
+# selectors, so the six native monsters and other entities are unaffected.
+# Native vanilla snowball damage remains zero against players.
+party_area="x=96,y=-50,z=96,dx=8,dy=3,dz=8"
+put("party/snow_hit",[
+    "tag @a remove glade_thrower",
+    "execute on origin run tag @s add glade_thrower",
+    "execute at @s if entity @a[tag=!glade_thrower,tag=glade_party, distance=..1.15,limit=1] run function glade:party/snow_eliminate".replace(", distance",",distance"),
+    "tag @a remove glade_thrower"
+])
+put("party/snow_eliminate",[
+    "execute on origin run scoreboard players add @s glade_snow 1",
+    "execute at @s as @a[tag=!glade_thrower,tag=glade_party,distance=..1.15,limit=1,sort=nearest] run function glade:party/snow_out",
+    "kill @s"
+])
+put("party/snow_out",[
+    "title @s title "+msg("SNOWED OUT!","aqua"),
+    "tp @s 95.5 -50 105.5",
+    "effect give @s regeneration 2 4 true",
+    "clear @s minecraft:snowball",
+    sound("block.note_block.pling","@s",.8,1.2)
+])
+put("party/tick",[
+    f"tag @a[{party_area}] add glade_party",
+    f"execute as @a[tag=glade_party] unless entity @s[{party_area}] run tag @s remove glade_party",
+    f"execute as @a[tag=glade_party] unless items entity @s inventory.* minecraft:snowball unless items entity @s hotbar.* minecraft:snowball run give @s minecraft:snowball 16",
+    f"execute as @e[type=minecraft:snowball,{party_area}] at @s run function glade:party/snow_hit",
+    "execute as @a[tag=glade_party] run title @s actionbar "+json.dumps({"text":"Snowball eliminations: ","color":"aqua","extra":[{"score":{"name":"@s","objective":"glade_snow"}}]}),
+    "execute as @a[x=105,y=-49,z=113,dx=0,dy=1,dz=0,tag=!glade_parkour_done] run title @s title "+msg("PARKOUR COMPLETE!","green"),
+    "tag @a[x=105,y=-49,z=113,dx=0,dy=1,dz=0] add glade_parkour_done",
+    "execute as @e[type=minecraft:arrow,x=105,y=-50,z=108,dx=10,dy=4,dz=8] at @s if block 114 -50 109 minecraft:target[power=1] run function glade:party/arrow_score"
+])
+put("party/arrow_score",["execute on origin run scoreboard players add @s glade_archery 1","kill @s"])
+put("winter/tick",get("winter/tick").strip()+"\nexecute if score #winter glade matches 1 run function glade:party/tick")
+put("winter/trigger",get("winter/trigger").strip()+"\ntag @a remove glade_party\ntag @a remove glade_parkour_done\nstopsound @a master minecraft:block.note_block.chime\nstopsound @a master minecraft:block.note_block.harp")
+# Eight written books use modern item components and raw text pages. Books
+# are stored in illuminated barrels, with a lectern above as a visual cue.
+lore=[
+("The Night Before","The village keeps its old bell silent after sunset. The children say the snow remembers every name. Tonight we prepared a feast, but the watchman heard a second bell answering from beyond the walls.","If the bell wakes the maze, follow the distant chimes. Four relays and the drowned passage stand between us and dawn."),
+("The Blacksmith's Warning","The forge burns though no wood remains. Something drags iron chains along the corridors, and the bells on its horns never stop ringing.","Every twenty seconds an unfinished relay sings. Follow the sound, but beware the creatures between you and it."),
+("Beneath the Frozen Lake","We lowered a lantern into the drowned temple. It vanished before touching the bottom. Something rose toward its light.","Follow each floating stone in order. Never linger for five seconds. If you fall, swim to a ladder. The four marked stones unlock the temple."),
+("The Watchman's Journal","The hollow man walks slowly, but his footsteps shake the stones. The winged thing burns red against the sky. I heard them before I saw them.","Listen for each creature's approach. Sound may save you before the darkness takes you."),
+("Letters to the Missing","We found four sheltered rooms where the curse could not reach us. Their lamps burned warmly, but every moment inside dimmed their flames.","Each refuge gives two minutes of shared occupied time. Leave it empty to preserve the remaining time. Once extinguished, it will never protect you again."),
+("The Forgotten Prayer","The four keepers demanded four different offerings: patience, order, courage and ascent. No single key could appease them all.","Hold the first relay. Step on the second's gold pads in sequence. Defeat the third's guardian. Climb the fourth."),
+("The Children's List","The list of gifts has become a list of names. Krampus came not for the wicked, but for everyone who remained after midnight.","Do not mistake the chains for the sound of a relay. Seek food and equipment in illuminated dead-end caches."),
+("The Last Christmas","We rang the bell to call the morning. Instead, the world closed around us. Only the eastern gate remained, sealed by the four keepers and the drowned temple.","Complete all four relays and the aquatic trial. When the eastern gate opens, run. The maze will send its hunters after you.")
+]
+lorebuild=[]
+locations=[(114,82)]+[(bounds(r)[0]+3,bounds(r)[1]+3) for r in [themes[3],themes[0],v24_regions[0],themes[2],v24_regions[1],themes[1],v24_regions[2]]]
+for (title,page1,page2),(x,z) in zip(lore,locations):
+    book={"title":{"raw":title},"author":"The Winter Watch","pages":[{"raw":page1},{"raw":page2}]}
+    # SNBT is JSON-compatible for these component compound fields.
+    comp=json.dumps(book,ensure_ascii=False,separators=(",",":"))
+    lorebuild += [setb(x,-60,z,'barrel{Items:[{Slot:0b,id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":'+comp+'}}]}'),setb(x,-59,z,"lantern"),setb(x,-61,z,"ochre_froglight")]
+put("winter/lore_build",lorebuild)
+put("build/v21_finish_inner",get("build/v21_finish_inner").replace(call("winter/party_build"),call("winter/lore_build")+"\n"+call("winter/party_build")).strip())
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
