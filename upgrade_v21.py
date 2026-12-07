@@ -17,7 +17,7 @@ rng=random.Random(592103)
 N=35; S=6; M=N*S; C=M//2
 cells={(x,z) for x in range(N) for z in range(N)}
 def region(x,z,n): return {(a,b) for a in range(x,x+n) for b in range(z,z+n)}
-gl=region(15,15,5)
+gl=region(13,13,9)
 shelters=[region(x,z,3) for x,z in [(4,4),(28,4),(4,28),(28,28)]]
 themes=[region(x,z,3) for x,z in [(16,4),(4,16),(28,16),(16,28)]]
 reserved=gl.union(*shelters)
@@ -43,7 +43,7 @@ extra=sorted(all_outer-opened); rng.shuffle(extra)
 opened.update(extra[:100])
 shifts=extra[100:124]
 opened|=inside_edges(gl)
-gates=[edge((17,15),(17,14)),edge((17,19),(17,20)),edge((15,17),(14,17)),edge((19,17),(20,17))]
+gates=[edge((17,13),(17,12)),edge((17,21),(17,22)),edge((13,17),(12,17)),edge((21,17),(22,17))]
 opened.update(gates)
 shelter_exits=[]
 for r in shelters:
@@ -89,11 +89,20 @@ for x in range(0,M+1,S):
 # Glade and shelter dressing.
 def room_floor(r,block):
     x,z,X,Z=bounds(r);return [fill(x,z,X,Z,-61,-61,block)]
-build+=room_floor(gl,"grass_block")
-build += [fill(C-2,91,C+2,119,-61,-61,"gravel"),fill(91,C-2,119,C+2,-61,-61,"gravel"),setb(C,-60,C,"beacon")]
-for x,z in [(94,94),(116,116),(94,116),(116,94)]:
-    build += [fill(x,z,x,z,-60,-56,"oak_log"),fill(x-2,z-2,x+2,z+2,-56,-55,"oak_leaves[persistent=true]"),fill(x-1,z-1,x+1,z+1,-54,-54,"oak_leaves[persistent=true]")]
-build += [fill(97,94,101,98,-61,-61,"farmland[moisture=7]"),fill(97,94,101,98,-60,-60,"wheat[age=7]"),setb(99,-61,96,"water"),setb(99,-60,96,"air"),setb(99,-60,101,"crafting_table"),setb(101,-60,101,"furnace"),fill(111,94,115,98,-56,-56,"spruce_planks"),fill(111,94,111,98,-60,-57,"oak_log"),fill(115,94,115,98,-60,-57,"oak_log"),setb(113,-60,96,"chest"),setb(113,-57,96,"lantern")]
+# Christmas village: 53 block interior with ten accessible cottages.
+build+=room_floor(gl,"snow_block")
+build += [fill(79,103,131,107,-61,-61,"stone_bricks"),fill(103,79,107,131,-61,-61,"stone_bricks"),fill(99,99,111,111,-61,-61,"polished_andesite"),setb(105,-60,105,"bell[attachment=floor,facing=north]")]
+for i,(x,z) in enumerate([(81,81),(89,81),(113,81),(121,81),(81,91),(121,91),(81,113),(121,113),(89,123),(113,123)]):
+    mat=["spruce_planks","dark_oak_planks","stripped_spruce_log"][i%3]
+    build += [fill(x,z,x+6,z+6,-61,-61,"spruce_planks"),fill(x,z,x+6,z+6,-60,-56,mat),fill(x+1,z+1,x+5,z+5,-60,-56,"air"),fill(x-1,z-1,x+7,z+7,-55,-55,"dark_oak_planks"),fill(x-1,z-1,x+7,z+7,-54,-54,"snow_block"),fill(x+3,z,x+3,z,-60,-59,"air"),setb(x+1,-58,z,"glass"),setb(x+5,-58,z,"glass"),setb(x+1,-60,z+2,"crafting_table"),setb(x+5,-60,z+4,"barrel"),setb(x+3,-56,z+3,"lantern[hanging=true]"),setb(x+2,-60,z-1,"red_wool"),setb(x+4,-60,z-1,"green_wool")]
+    for j in range(7):
+        build.append(setb(x+j,-55,z-1,["redstone_block","sea_lantern","emerald_block"][j%3]))
+# Festive tree, presents, farm and pond.
+build += [fill(96,105,96,105,-60,-49,"spruce_log")]
+for k in range(5):
+    rr=4-k
+    build += [fill(96-rr,105-rr,96+rr,105+rr,-58+k*2,-57+k*2,"spruce_leaves[persistent=true]"),setb(96+rr,-57+k*2,105,"redstone_block"),setb(96-rr,-57+k*2,105,"sea_lantern")]
+build += [setb(96,-48,105,"ochre_froglight"),setb(91,-60,105,"red_wool"),setb(92,-60,106,"green_wool"),fill(110,111,117,117,-61,-61,"farmland[moisture=7]"),fill(110,111,117,117,-60,-60,"wheat[age=7]"),setb(113,-61,114,"water"),setb(113,-60,114,"air"),fill(92,113,99,119,-61,-61,"packed_ice")]
 for i,r in enumerate(shelters):
     x,z,X,Z=bounds(r); a,b=center((min(c[0] for c in r)+1,min(c[1] for c in r)+1))
     build+=room_floor(r,"mossy_stone_bricks")
@@ -241,9 +250,9 @@ for name in ["round/enroll","round/tick"]:
             x,z=center(c)
             t=re.sub(rf"(#relay{i} glade matches 0 if entity @a\[tag=glade_runner,)x=\d+,y=-61,z=\d+,dx=4,dy=4,dz=4",rf"\g<1>x={x-2},y=-61,z={z-2},dx=4,dy=4,dz=4",t)
         t=t.replace("x=128,y=-61,z=61,dx=5,dy=5,dz=4",f"x={M+2},y=-61,z={C-2},dx=5,dy=5,dz=4")
-        t=t.replace("kill @e[tag=glade_mob,x=49,y=-61,z=49,dx=28,dy=13,dz=28]",f"tp @e[tag=glade_mob,x=91,y=-61,z=91,dx=28,dy=13,dz=28] {C} -60 87\neffect give @a[tag=glade_runner,x=91,y=-61,z=91,dx=28,dy=13,dz=28] resistance 1 4 true\nfunction glade:rest/tick\nfunction glade:shift/tick\nscoreboard players add #ambient glade 1\nexecute if score #ambient glade matches 600.. run function glade:horror/dread")
+        t=t.replace("kill @e[tag=glade_mob,x=49,y=-61,z=49,dx=28,dy=13,dz=28]",f"tp @e[tag=glade_mob,x=79,y=-61,z=79,dx=52,dy=30,dz=52] {C} -60 75\neffect give @a[tag=glade_runner,x=79,y=-61,z=79,dx=52,dy=30,dz=52] resistance 1 4 true\nfunction glade:rest/tick\nfunction glade:shift/tick\nscoreboard players add #ambient glade 1\nexecute if score #ambient glade matches 600.. run function glade:horror/dread")
     put(name,t.strip())
-put("horror/dread",["scoreboard players set #ambient glade 0","execute as @a[tag=glade_runner] at @s unless entity @s[x=91,y=-61,z=91,dx=28,dy=13,dz=28] run playsound minecraft:ambient.cave ambient @s ~ ~ ~ 0.65 0.65","execute if score #hunt glade matches 1 as @e[tag=glade_mob] at @s run playsound minecraft:entity.warden.heartbeat hostile @a[tag=glade_runner,distance=..14] ~ ~ ~ 0.55 0.8"])
+put("horror/dread",["scoreboard players set #ambient glade 0","execute as @a[tag=glade_runner] at @s unless entity @s[x=79,y=-61,z=79,dx=52,dy=30,dz=52] run playsound minecraft:ambient.cave ambient @s ~ ~ ~ 0.65 0.65","execute if score #hunt glade matches 1 as @e[tag=glade_mob] at @s run playsound minecraft:entity.warden.heartbeat hostile @a[tag=glade_runner,distance=..14] ~ ~ ~ 0.55 0.8"])
 for name in ["stop","round/win"]:
     put(name,get(name).strip()+"\nfunction glade:rest/hide")
 # Rebuild staging, with all construction commands split into manageable batches.
@@ -255,7 +264,7 @@ for i in range(0,len(build),240):
     lines += [f"schedule function glade:build/v21_{n+1} 1s replace"] if i+240<len(build) else ["schedule function glade:build/v21_finish 1s replace"]
     put(f"build/v21_{n}_inner",lines)
 put("build/v21_finish",["execute in minecraft:overworld run function glade:build/v21_finish_inner"])
-put("build/v21_finish_inner",[exit_fill,call("gates/install"),call("shift/install"),call("shift/tick"),call("trap/install"),call("rest/install"),call("rest/reset"),"scoreboard players set #build glade 0","scoreboard players set #ready glade 1","tellraw @a "+msg("THE GLADE is ready. /function glade:start","green"),f"tp @a[gamemode=creative] {C} -59 {C-3}"])
+put("build/v21_finish_inner",[exit_fill,call("gates/install"),call("shift/install"),call("shift/tick"),call("trap/install"),call("rest/install"),call("rest/reset"),"scoreboard players set #build glade 0","scoreboard players set #ready glade 1","tellraw @a "+msg("THE GLADE is ready. /function glade:start","green"),f"tp @a[gamemode=creative] {C} -59 {C-3}",call("gates/close")])
 put("upgrade_inner",["tellraw @s "+msg("v2.1 requires a fresh Superflat world. Use /function glade:setup.","yellow")])
 put("round/start",["execute if score #ready glade matches 1 in minecraft:overworld run function glade:round/init","execute unless score #ready glade matches 1 run tellraw @s "+msg("Build the maze first: /function glade:setup","red")])
 put("help",["tellraw @s "+msg("THE GLADE v2.1: setup, start, stop, join, status, reset, test_mobs, test_clear, test_night.","gold"),"tellraw @s "+msg("Four relays. 54 traps: cracked stone pitfalls, copper arrow traps, orange blast tiles. Each refuge lasts 120 seconds total.","yellow")])
@@ -294,8 +303,8 @@ s=s.replace(" @Override public void registerControllers", """ @Override public v
  }
  @Override public void registerControllers""")
 p.write_text(s)
-p=Path("build.gradle");p.write_text(p.read_text().replace("2.0.0-alpha","2.1.0-alpha"))
-p=Path("src/main/resources/META-INF/neoforge.mods.toml");p.write_text(p.read_text().replace("2.0.0-alpha","2.1.0-alpha"))
+p=Path("build.gradle");p.write_text(p.read_text().replace("2.0.0-alpha","2.2.0-alpha"))
+p=Path("src/main/resources/META-INF/neoforge.mods.toml");p.write_text(p.read_text().replace("2.0.0-alpha","2.2.0-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
