@@ -2607,11 +2607,11 @@ adv63.mkdir(parents=True,exist_ok=True)
 def advancement63(name,trigger,conditions,reward):
     (adv63/(name+".json")).write_text(json.dumps({"criteria":{"event":{"trigger":trigger,"conditions":conditions}},"rewards":{"function":"glade:"+reward}}))
 for kind in ["griever","stalker","hollow","krampus","lurker","angel"]:
-    advancement63("kill_"+kind,"minecraft:player_killed_entity",{"entity":[{"condition":"minecraft:entity_properties","entity":"this","predicate":{"type":"glade:"+kind}}]},"finale/kill_"+kind)
+    advancement63("kill_"+kind,"minecraft:player_killed_entity",{"entity":{"type":"minecraft:entity_properties","entity":"this","predicate":{"type":"glade:"+kind}}},"finale/kill_"+kind)
     put("finale/kill_"+kind,[f"advancement revoke @s only glade:finale/kill_{kind}","execute if score #state glade matches 1 if entity @s[tag=glade_runner] run scoreboard players add @s g63_dkill 1"])
 for i,(a,b) in enumerate(chosen62):
     x,z=a*7+3,b*7+3
-    advancement63("cache_"+str(i),"minecraft:default_block_use",{"location":{"position":{"x":{"min":x,"max":x+1},"y":{"min":-44,"max":-43},"z":{"min":z,"max":z+1}},"block":{"blocks":["minecraft:barrel"]}}},"finale/cache_"+str(i))
+    advancement63("cache_"+str(i),"minecraft:default_block_use",{"location":{"type":"minecraft:location_check","predicate":{"position":{"x":{"min":x,"max":x+1},"y":{"min":-44,"max":-43},"z":{"min":z,"max":z+1}},"block":{"blocks":["minecraft:barrel"]}}}},"finale/cache_"+str(i))
     put("finale/cache_"+str(i),["execute if score #state glade matches 1 if entity @s[tag=glade_runner] run scoreboard players add @s g63_dcache 1",f"execute unless entity @s[tag=glade_runner] run advancement revoke @s only glade:finale/cache_{i}"])
 for i,c in enumerate(relays):
     x,z=center(c)
