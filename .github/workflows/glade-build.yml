@@ -39,9 +39,6 @@ jobs:
                       programArgument '--nogui'
                   }
               }
-              mods {
-                  maybeCreate('glade').sourceSet(sourceSets.main)
-              }
           }
           GRADLE
           gradle --no-daemon tasks --all > server-tasks.txt
