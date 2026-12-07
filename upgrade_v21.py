@@ -2606,9 +2606,12 @@ adv63=root.parent/"advancement"/"finale"
 adv63.mkdir(parents=True,exist_ok=True)
 def advancement63(name,trigger,conditions,reward):
     (adv63/(name+".json")).write_text(json.dumps({"criteria":{"event":{"trigger":trigger,"conditions":conditions}},"rewards":{"function":"glade:"+reward}}))
-for kind in ["griever","stalker","hollow","krampus","lurker","angel"]:
-    advancement63("kill_"+kind,"minecraft:player_killed_entity",{"entity":{"type":"minecraft:entity_properties","entity":"this","predicate":{"type":"glade:"+kind}}},"finale/kill_"+kind)
-    put("finale/kill_"+kind,[f"advancement revoke @s only glade:finale/kill_{kind}","execute if score #state glade matches 1 if entity @s[tag=glade_runner] run scoreboard players add @s g63_dkill 1"])
+# Use native per-entity kill scoreboards instead of fragile advancement predicates.
+killtypes63=["griever","stalker","hollow","krampus","lurker","angel"]
+for i,kind in enumerate(killtypes63):
+    put("finale/objectives",get("finale/objectives").strip()+f"\nscoreboard objectives add g63_k{i} minecraft.killed:glade.{kind}\nscoreboard objectives add g63_bk{i} dummy")
+    put("finale/init",get("finale/init").strip()+f"\nscoreboard players add @a[tag=g63_roster] g63_k{i} 0\nexecute as @a[tag=g63_roster] run scoreboard players operation @s g63_bk{i} = @s g63_k{i}")
+put("finale/snapshot",get("finale/snapshot").strip()+"\nscoreboard players set @s g63_dkill 0\n"+"\n".join(f"scoreboard players operation @s g63_dkill += @s g63_k{i}\nscoreboard players operation @s g63_dkill -= @s g63_bk{i}" for i in range(6)))
 for i,(a,b) in enumerate(chosen62):
     x,z=a*7+3,b*7+3
     advancement63("cache_"+str(i),"minecraft:default_block_use",{"location":{"type":"minecraft:location_check","predicate":{"position":{"x":{"min":x,"max":x+1},"y":{"min":-44,"max":-43},"z":{"min":z,"max":z+1}},"block":{"blocks":["minecraft:barrel"]}}}},"finale/cache_"+str(i))
