@@ -2001,6 +2001,31 @@ for kind,opts in variants.items():
         lines.append(f"execute if score #audio_variant glade matches {k} run playsound minecraft:{snd} hostile @a[distance=..28] ~ ~ ~ {vol} {pitch} 0")
     put(f"audio/{kind}/approach",lines)
 
+
+# v2.6 integration: guarantee relay bases/sky paths and reset discovery
+# even in a freshly generated world before the first round starts.
+beam_install=get("relay/beam_install").splitlines()
+for c in relays:
+    x,z=center(c);u,v=x+1,z+1
+    beam_install += [fill(u,v,u,v,-46,20,"air")]
+put("relay/beam_install",beam_install)
+put("build/ring_finish",get("build/ring_finish").replace(call("round/exit_install"),call("relay/beam_install")+"\n"+call("relay/beam_reset")+"\n"+call("round/exit_install")).strip())
+# Keep relay platform chunks loaded even if a beacon base crosses a chunk
+# boundary. Load the full escape corridor and pursuit spawn positions too.
+rf=get("build/ring_finish")
+for c in relays:
+    x,z=center(c)
+    rf=rf.replace(f"forceload add {x} {z}\n",f"forceload add {x-1} {z-1} {x+2} {z+2}\n")
+rf=rf.replace("scoreboard players set #ready glade 1","forceload add 180 96 207 119\nscoreboard players set #ready glade 1")
+put("build/ring_finish",rf.strip())
+# Preserve the east exit path when perimeter grading runs after its build.
+put("round/exit_install",get("round/exit_install").strip()+"\n"+fill(253,103,259,107,-61,-61,"snow_block"))
+# Initialize discovery state at setup as well as round start; use the
+# independent discovery flag rather than the challenge's retry state.
+for i,c in enumerate(relays):
+    x,z=center(c)
+    put("relay/beacons",get("relay/beacons").strip()+f"\nexecute if score #relay{i} glade matches 0 if score #discovered{i} glade matches 0 positioned {x} -60 {z} if entity @a[tag=glade_runner,distance=..7] run function glade:relay/discover_{i}")
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
