@@ -2255,6 +2255,75 @@ for i,((cx,cz),cmds) in enumerate(lb62):
     pos=f"{cx*16} {cz*16}"
     put(f"build/loot62_{i}",[f"forceload add {pos}",*cmds,f"forceload remove {pos}",f"schedule function glade:build/loot62_{i+1} 1t replace" if i+1<len(lb62) else call("build/ring_finish")])
 
+
+# v2.6.2 stage 3: ceremonial bridge and winter sanctuary outside the maze.
+# Existing gate stays at x252. Victory moves to the sanctuary entrance.
+san62=[]
+# Clear the approach and build a five-block-wide unobstructed bridge.
+san62 += [fill(246,103,251,107,-60,-49,"air"),fill(246,103,251,107,-61,-61,"smooth_quartz")]
+san62 += [fill(253,91,284,119,-78,-61,"air"),fill(253,91,284,119,-79,-79,"packed_ice")]
+san62 += [fill(253,102,284,108,-62,-61,"smooth_quartz"),fill(253,102,284,102,-60,-60,"quartz_bricks"),fill(253,108,284,108,-60,-60,"quartz_bricks")]
+for x in range(254,285,5):
+    for z in [102,108]:
+        san62 += [setb(x,-59,z,"chiseled_quartz_block"),setb(x,-58,z,"lantern")]
+    san62.append(setb(x,-61,105,"sea_lantern"))
+# Piers and arch-like stepped supports below the deck.
+for x in [255,264,273,282]:
+    for z in [102,108]:
+        san62.append(fill(x,z,x+1,z,-78,-63,"quartz_bricks"))
+# Sanctuary: raised snowy terrace, central ceremonial avenue and pavilion.
+san62 += [fill(285,84,320,126,-79,-62,"stone"),fill(285,84,320,126,-61,-61,"snow_block"),fill(285,84,320,126,-60,-44,"air"),fill(285,101,320,109,-61,-61,"smooth_quartz")]
+for x in range(286,320,4):
+    for z in [101,109]:
+        san62 += [setb(x,-61,z,"gold_block"),setb(x,-60,z,"quartz_pillar"),setb(x,-59,z,"lantern")]
+# White-and-gold ceremonial arch spans the route well above player height.
+for z in [99,111]:
+    san62 += [fill(288,z,290,z+1,-60,-50,"quartz_pillar"),fill(288,z,290,z+1,-50,-50,"gold_block")]
+san62 += [fill(288,99,290,112,-49,-49,"quartz_bricks"),fill(289,101,289,110,-48,-48,"smooth_quartz"),setb(289,-47,105,"gold_block")]
+# Two frozen fountains flank the central avenue.
+for z in [93,117]:
+    san62 += [fill(300,z-3,306,z+3,-61,-61,"quartz_bricks"),fill(301,z-2,305,z+2,-60,-60,"packed_ice"),fill(303,z,303,z,-59,-56,"quartz_pillar"),setb(303,-55,z,"sea_lantern")]
+# Snowy trees and glowing gardens arranged symmetrically off the route.
+for x in [292,310,316]:
+    for z in [88,122]:
+        san62 += [fill(x,z,x,z,-60,-55,"spruce_log")]
+        for y,r in [(-58,2),(-57,2),(-56,1),(-55,1),(-54,0)]:
+            san62.append(fill(x-r,z-r,x+r,z+r,y,y,"spruce_leaves[persistent=true]"))
+        san62 += [setb(x,-53,z,"snow_block"),setb(x+1,-59,z,"ochre_froglight")]
+# Open pavilion frames the final view without blocking the avenue.
+for x in [313,319]:
+    for z in [98,112]:
+        san62 += [fill(x,z,x,z,-60,-50,"quartz_pillar"),setb(x,-49,z,"gold_block")]
+san62 += [fill(312,97,320,113,-48,-48,"quartz_bricks"),fill(313,98,319,112,-47,-47,"smooth_quartz"),fill(314,99,318,111,-46,-46,"quartz_bricks")]
+# Low terrace rail, leaving the bridge entrance open.
+for x,z,X,Z in [(285,84,320,84),(285,126,320,126),(320,85,320,125),(285,85,285,101),(285,109,285,125)]:
+    san62.append(fill(x,z,X,Z,-60,-60,"quartz_bricks"))
+# Construction uses chunk-local scheduled batches and explicitly loaded terrain.
+sg62=collections.defaultdict(list)
+for cmd in san62:
+    q=cmd.split()
+    if q[0]=="fill":
+        x,y,z,X,Y,Z=map(int,q[1:7])
+        for cx in range(x//16,X//16+1):
+            for cz in range(z//16,Z//16+1):
+                sg62[(cx,cz)].append(fill(max(x,cx*16),max(z,cz*16),min(X,cx*16+15),min(Z,cz*16+15),y,Y," ".join(q[7:])))
+    else:
+        x,y,z=map(int,q[1:4]);sg62[(x//16,z//16)].append(cmd)
+sb62=sorted(sg62.items())
+lastloot=f"build/loot62_{len(lb62)-1}"
+put(lastloot,get(lastloot).replace(call("build/ring_finish"),"schedule function glade:build/sanctuary62_0 1t replace").strip())
+for i,((cx,cz),cmds) in enumerate(sb62):
+    pos=f"{cx*16} {cz*16}"
+    put(f"build/sanctuary62_{i}",[f"forceload add {pos}",*cmds,f"forceload remove {pos}",f"schedule function glade:build/sanctuary62_{i+1} 1t replace" if i+1<len(sb62) else call("build/ring_finish")])
+# Keep the gate/reset behavior; no trap or wall routine targets the bridge.
+# Extend the round bounds and move victory beyond the far end of the bridge.
+rt=get("round/tick").replace("dx=304,dy=65,dz=300","dx=365,dy=65,dz=300")
+rt=rt.replace("x=253,y=-61,z=103,dx=6,dy=5,dz=4","x=291,y=-61,z=102,dx=28,dy=7,dz=6")
+put("round/tick",rt.strip())
+put("build/ring_finish",get("build/ring_finish").replace("scoreboard players set #ready glade 1","forceload add 253 96 319 111\nscoreboard players set #ready glade 1").strip())
+# Keep gate reset from repainting the first bridge span.
+put("round/exit_install",[l for l in get("round/exit_install").splitlines() if not l.startswith("fill 253 -61 103 259 -61 107")])
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
