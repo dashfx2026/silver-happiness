@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.6.2 gameplay and validate references
+      - name: Generate v2.6.3 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: security-audit-v2.6.2
+          name: security-audit-v2.6.3
           path: project/security/
           if-no-files-found: warn
       - name: Headless Minecraft command-loading smoke test
@@ -185,6 +185,8 @@ jobs:
               rcon("forceload add 240 96 271 111")
               rcon("forceload add 144 -32 159 -16")
               rcon("forceload add 272 80 319 127")
+              rcon("forceload add 320 80 399 127")
+              rcon("forceload add -88 -88 -80 -80")
               time.sleep(8)
               world_failures=[]
               for cmd in [
@@ -317,16 +319,31 @@ jobs:
                       check(f"execute if block {x} -44 {z} minecraft:air")
                       check(f"execute if block {x} -43 {z} minecraft:air")
               check("execute if block 270 -50 95 minecraft:air")
-              check("execute if block 302 -44 93 minecraft:packed_ice")
+              check("execute if block 312 -44 87 minecraft:blue_ice")
               check("execute if block 305 -45 105 minecraft:smooth_quartz")
-              check("execute if block 289 -33 105 minecraft:quartz_bricks")
+              check("execute if block 348 -33 105 minecraft:quartz_bricks")
+              check("execute if block 367 -45 105 minecraft:smooth_quartz")
+              check("execute if block 367 -44 105 minecraft:air")
+              check("execute unless block -84 -55 -84 minecraft:air")
               rt=pathlib.Path("src/main/resources/data/glade/function/round/tick.mcfunction").read_text()
-              assert any("x=291,y=-45,z=102,dx=28" in line and "function glade:round/win" in line for line in rt.splitlines()),"Victory must occur beyond the bridge"
+              assert any("x=355,y=-45,z=102,dx=35" in line and "function glade:finale/finish" in line for line in rt.splitlines()),"Victory must occur beyond the bridge"
               # All thirty generated supply caches must be distinct barrel positions.
               loot=set()
               for fn in pathlib.Path("src/main/resources/data/glade/function/build").glob("loot62_*.mcfunction"):
                   loot.update(re.findall(r"setblock (-?\d+ -?\d+ -?\d+) barrel",fn.read_text()))
               assert len(loot)==30,loot
+              # Exercise the ceremony scheduler in the headless server.
+              rcon("function glade:finale/objectives")
+              rcon("function glade:finale/start")
+              check("execute if score #g63_active glade matches 1")
+              rcon("scoreboard players set #g63_clock glade 1889")
+              time.sleep(1)
+              check("execute if score #g63_active glade matches 0")
+              finale=pathlib.Path("src/main/resources/data/glade/function/finale")
+              assert "Try Again?" in (finale/"return.mcfunction").read_text()
+              assert "tag=!g63_done" in rt and "unless entity" in rt
+              assert len(list(pathlib.Path("src/main/resources/data/glade/advancement/finale").glob("cache_*.json")))==30
+              assert len(list(pathlib.Path("src/main/resources/data/glade/advancement/finale").glob("kill_*.json")))==6
               if errors: raise RuntimeError("Function errors during setup: "+repr(errors))
               print("WORLD SMOKE PASS: maze setup completed and all six registered hunters spawned; terrain, empty safe timer and gate transitions verified")
           finally:
@@ -350,7 +367,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.6.2-Winter-Hunt
+          name: THE-GLADE-v2.6.3-Winter-Hunt
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
