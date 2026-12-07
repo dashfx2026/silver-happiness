@@ -1952,8 +1952,8 @@ for cx,cz,cmd in split:groups[(cx,cz)].append(cmd)
 batches=sorted(groups.items())
 for i,((cx,cz),cmds) in enumerate(batches):
     x,z=cx*16,cz*16
-    chunk=f"{x} {z}"
-    put(f"build/ring_{i}",[f"forceload add {chunk}",*cmds,f"forceload remove {chunk}"]+([f"schedule function glade:build/ring_{i+1} 1t replace"] if i+1<len(batches) else [call("build/ring_finish")]))
+    chunk_pos=f"{x} {z}"
+    put(f"build/ring_{i}",[f"forceload add {chunk_pos}",*cmds,f"forceload remove {chunk_pos}"]+([f"schedule function glade:build/ring_{i+1} 1t replace"] if i+1<len(batches) else [call("build/ring_finish")]))
 # Fatal falls in marked fissures only; normal aquatic recovery is unaffected.
 fall=[]
 for name,x,z,kind in sites:
@@ -1961,6 +1961,45 @@ for name,x,z,kind in sites:
         fall.append(f"kill @a[tag=glade_runner,x={x-4},y=-79,z={z-9},dx=8,dy=5,dz=18]")
 put("winter/ravine_tick",fall)
 put("round/tick",get("round/tick").strip()+"\n"+call("winter/ravine_tick"))
+
+
+# v2.6 stage 3: correct scoreboard fake-player names (single tokens),
+# strengthen native movement, and vary localized approach audio.
+hud_lines=get("round/objectives")
+for name in relay_names+["Drowned Temple"]:
+    hud_lines=hud_lines.replace('"○ '+name+'"',"○_"+name.replace(" ","_")).replace('"✓ '+name+'"',"✓_"+name.replace(" ","_"))
+hud_lines=hud_lines.replace('"Exit sealed"',"Exit_sealed").replace('"Exit OPEN"',"Exit_OPEN")
+put("round/objectives",hud_lines.strip())
+p=java/"Glade.java";j=p.read_text()
+# Increase all registered hunter movement and follow range, independent of
+# the prior literal balancing passes.
+def boost_stats(m):
+    hp,spd,dmg,follow,kb=m.groups()
+    return f"Hunter.stats({hp},{min(.42,float(spd)*1.25):.3f},{dmg},{max(36,int(float(follow)*1.3))},{kb})"
+j,n=re.subn(r"Hunter\.stats\((\d+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)\)",boost_stats,j)
+assert n>=6,("Hunter attribute registrations",n)
+p.write_text(j)
+p=java/"Hunter.java";j=p.read_text()
+j=j.replace("new MeleeAttackGoal(this,1.0,true)","new MeleeAttackGoal(this,1.15,true)")
+j=j.replace("aquatic?.19:.28","aquatic?.26:.36").replace("aquatic?324:1600","aquatic?625:2500").replace("gladeAudioCooldown=45+random.nextInt(45);","gladeAudioCooldown=65+random.nextInt(100);")
+# Occasional Stalker sprint during an active chase, not while wandering.
+j=j.replace("  super.tick();","""  super.tick();
+  if (level() instanceof ServerLevel chaseLevel && isAlive() && getType()==Glade.STALKER.get() && getTarget()!=null && tickCount%120==0)
+   addEffect(new MobEffectInstance(MobEffects.SPEED,30,0,false,false,true));""",1)
+p.write_text(j)
+variants={
+"hollow":[("entity.iron_golem.step",.8,.55),("entity.ravager.ambient",.65,.6),("entity.zombie.ambient",.65,.5)],
+"stalker":[("entity.spider.step",.8,1.25),("entity.spider.ambient",.6,1.4),("entity.phantom.ambient",.65,1.3)],
+"griever":[("entity.zombie.attack_iron_door",.65,.6),("entity.hoglin.ambient",.7,.65),("entity.ravager.step",.85,.8)],
+"krampus":[("block.chain.step",.65,.55),("block.bell.use",.55,.55),("entity.warden.ambient",.7,.65),("entity.ravager.ambient",.65,.5)],
+"lurker":[("entity.drowned.ambient_water",.75,.65),("entity.guardian.ambient",.65,.6),("entity.guardian.flop",.7,.7)],
+"angel":[("entity.phantom.flap",.75,.65),("entity.ghast.ambient",.65,.8),("entity.phantom.ambient",.65,.55)]
+}
+for kind,opts in variants.items():
+    lines=[f"execute store result score #audio_variant glade run random value 0..{len(opts)-1}"]
+    for k,(snd,vol,pitch) in enumerate(opts):
+        lines.append(f"execute if score #audio_variant glade matches {k} run playsound minecraft:{snd} hostile @a[distance=..28] ~ ~ ~ {vol} {pitch} 0")
+    put(f"audio/{kind}/approach",lines)
 
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
