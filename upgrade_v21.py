@@ -2324,6 +2324,75 @@ put("build/ring_finish",get("build/ring_finish").replace("scoreboard players set
 # Keep gate reset from repainting the first bridge span.
 put("round/exit_install",[l for l in get("round/exit_install").splitlines() if not l.startswith("fill 253 -61 103 259 -61 107")])
 
+
+# v2.6.3 stage 1: individual completion, per-round statistics and ceremony.
+# Stats use deltas from the beginning of the hunt, not lifetime totals.
+stats63=[
+ ("death","deathCount","Most Deaths","The Unfortunate Soul"),
+ ("hurt","minecraft.custom:minecraft.damage_taken","Most Damage Received","The Punching Bag"),
+ ("hit","minecraft.custom:minecraft.damage_dealt","Most Damage Dealt","The Destroyer"),
+ ("walk","minecraft.custom:minecraft.walk_one_cm","Greatest Walking Distance (cm)","The Marathon Runner"),
+ ("fall","minecraft.custom:minecraft.fall_one_cm","Greatest Distance Fallen (cm)","The Frequent Flyer"),
+ ("loot","minecraft.custom:minecraft.open_barrel","Most Barrel Openings","The Loot Goblin")]
+obj63=["scoreboard objectives add g63_"+k+" "+criterion for k,criterion,_,_ in stats63]
+obj63 += ["scoreboard objectives add g63_b"+k+" dummy" for k,_,_,_ in stats63]
+obj63 += ["scoreboard objectives add g63_d"+k+" dummy" for k,_,_,_ in stats63]
+obj63 += ["scoreboard objectives add g63_order dummy"]
+put("finale/objectives",obj63)
+init63=[call("finale/objectives"),"tag @a remove g63_done","tag @a remove g63_roster","tag @a[tag=glade_runner] add g63_roster","scoreboard players set #g63_active glade 0","scoreboard players set #g63_clock glade 0","scoreboard players set #g63_order glade 0"]
+for k,_,_,_ in stats63:
+    init63 += [f"scoreboard players add @a[tag=g63_roster] g63_{k} 0",f"execute as @a[tag=g63_roster] run scoreboard players operation @s g63_b{k} = @s g63_{k}",f"scoreboard players set @a[tag=g63_roster] g63_d{k} 0"]
+put("finale/init",init63)
+put("round/init",get("round/init").strip()+"\n"+call("finale/init"))
+snap63=[f"scoreboard players operation @s g63_d{k} = @s g63_{k}" for k,_,_,_ in stats63]
+snap63 += [f"scoreboard players operation @s g63_d{k} -= @s g63_b{k}" for k,_,_,_ in stats63]
+put("finale/snapshot",snap63)
+put("finale/finish",[
+ call("finale/snapshot"),"scoreboard players add #g63_order glade 1","scoreboard players operation @s g63_order = #g63_order glade",
+ "tag @s add g63_done","tag @s remove glade_runner","effect give @s resistance infinite 4 true","effect give @s saturation 2 4 true",
+ "title @s title "+msg("YOU ESCAPED","gold"),"title @s subtitle "+msg("Wait for your fellow survivors.","aqua"),
+ "tellraw @a "+json.dumps([{"selector":"@s"},{"text":" reached the sanctuary!","color":"green"}])])
+rt=get("round/tick").splitlines()
+rt=[l.replace("if entity @a[tag=glade_runner,x=291","as @a[tag=glade_runner,x=291").replace("run function glade:round/win","run function glade:finale/finish") if "run function glade:round/win" in l else l for l in rt]
+put("round/tick",rt+["execute if entity @a[tag=g63_done,tag=g63_roster] unless entity @a[tag=g63_roster,tag=!g63_done] if score #g63_active glade matches 0 run function glade:finale/start"])
+# A disconnected participant is omitted from the online completion quorum.
+# Only the registered host can force a ceremony if a participant is stuck.
+put("finale/force",["execute if entity @s[tag=glade_host] if score #state glade matches 1 if score #g63_active glade matches 0 run function glade:finale/start"])
+put("finale/start",[
+ "execute as @a[tag=g63_roster,tag=!g63_done] run function glade:finale/snapshot",
+ "scoreboard players set #g63_active glade 1","scoreboard players set #g63_clock glade 0",
+ "scoreboard players set #state glade 0","kill @e[tag=glade_mob]","tag @a[tag=g63_roster] remove glade_runner",
+ "tp @a[tag=g63_roster] 305 -60 105","effect give @a[tag=g63_roster] resistance infinite 4 true",
+ "stopsound @a[tag=g63_roster]","scoreboard objectives setdisplay sidebar",
+ "title @a[tag=g63_roster] times 10 65 15",
+ sound("music.end","@a[tag=g63_roster]",.65,1)])
+timeline63=[]
+def slide63(t,heading,sub):
+    n=f"finale/slide_{t}"
+    put(n,["title @a[tag=g63_roster] subtitle "+msg(sub,"white"),"title @a[tag=g63_roster] title "+msg(heading,"gold"),sound("block.note_block.chime","@a[tag=g63_roster]",.7,1)])
+    timeline63.append(f"execute if score #g63_clock glade matches {t} run function glade:{n}")
+slide63(1,"WINTER HUNT COMPLETE","THE GLADE")
+for i,role in enumerate(["Created by:","Produced by:","Directed by:","World Design by:","Executive Producer:","Department of Questionable Decisions:","Human Resources:"]):
+    slide63(100+i*80,role,"dashfx_")
+# Rank online roster members by their frozen per-round deltas. Show all ties
+# in chat and a selector-based award title; no fake names or invented values.
+awards63=[(k,label,fun,False) for k,_,label,fun in stats63]+[("death","Fewest Deaths","Against All Odds",True)]
+for i,(k,label,fun,low) in enumerate(awards63):
+    t=680+i*90;n=f"finale/award_{i}";obj="g63_d"+k
+    lines=["tag @a remove g63_award",f"scoreboard players set #g63_best glade {2147483647 if low else 0}",f"execute as @a[tag=g63_roster] run scoreboard players operation #g63_best glade {'<' if low else '>'} @s {obj}",f"execute as @a[tag=g63_roster] if score @s {obj} = #g63_best glade run tag @s add g63_award"]
+    cond="if entity @a[tag=g63_award]" if low else "if score #g63_best glade matches 1.."
+    lines += [f"execute {cond} run title @a[tag=g63_roster] subtitle "+json.dumps([{"selector":"@a[tag=g63_award]"},{"text":" — "},{"score":{"name":"#g63_best","objective":"glade"}}]),f"execute {cond} run title @a[tag=g63_roster] title "+msg(label,"gold"),f"execute {cond} run tellraw @a[tag=g63_roster] "+json.dumps([{"text":fun+": ","color":"gold"},{"selector":"@a[tag=g63_award]"},{"text":" — "},{"score":{"name":"#g63_best","objective":"glade"}}])]
+    put(n,lines);timeline63.append(f"execute if score #g63_clock glade matches {t} run function glade:{n}")
+for i,(label,op,initial) in enumerate([("First to Finish","<",2147483647),("Last to Finish",">",0)]):
+    t=1310+i*90;n=f"finale/order_{i}"
+    put(n,["tag @a remove g63_award",f"scoreboard players set #g63_best glade {initial}",f"execute as @a[tag=g63_roster,tag=g63_done] run scoreboard players operation #g63_best glade {op} @s g63_order","execute as @a[tag=g63_roster,tag=g63_done] if score @s g63_order = #g63_best glade run tag @s add g63_award","title @a[tag=g63_roster] subtitle "+json.dumps({"selector":"@a[tag=g63_award]"}),"title @a[tag=g63_roster] title "+msg(label,"gold")])
+    timeline63.append(f"execute if score #g63_clock glade matches {t} run function glade:{n}")
+slide63(1500,"Thank you for playing.","A dashfx_ production.")
+put("finale/return",["scoreboard players set #g63_active glade 0","effect clear @a[tag=g63_roster] resistance","tp @a[tag=g63_roster] 105 -59 105","title @a[tag=g63_roster] subtitle "+msg("","white"),"title @a[tag=g63_roster] title "+msg("Try Again?","red"),"tag @a remove g63_roster","tag @a remove g63_done"])
+put("finale/tick",["scoreboard players add #g63_clock glade 1",*timeline63,"execute if score #g63_clock glade matches 1600.. run function glade:finale/return"])
+put("tick",get("tick").strip()+"\nexecute if score #g63_active glade matches 1 run function glade:finale/tick")
+put("stop",get("stop").strip()+"\nscoreboard players set #g63_active glade 0\neffect clear @a[tag=g63_roster] resistance\ntag @a remove g63_roster\ntag @a remove g63_done")
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -2340,7 +2409,7 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.6.2-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.6.3-alpha"))
 
 
 # v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
