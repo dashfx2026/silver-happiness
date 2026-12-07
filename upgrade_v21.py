@@ -41,7 +41,26 @@ for r in themes: opened|=inside_edges(r)
 all_outer={edge(a,b) for a in outer for b in neighbors(a) if b in outer}
 extra=sorted(all_outer-opened); rng.shuffle(extra)
 opened.update(extra[:100])
-shifts=extra[100:148]
+# When the aquatic district is sealed, the rest of the permanent maze must
+# still form a connected graph. Add only the bypasses needed to join components.
+trial_outer=outer-themes[0]
+start=min(trial_outer)
+def reachable_outside():
+    reached={start};pending=[start]
+    while pending:
+        c=pending.pop()
+        for n in neighbors(c):
+            if n in trial_outer and n not in reached and edge(c,n) in opened:
+                reached.add(n);pending.append(n)
+    return reached
+while len(reachable_outside())!=len(trial_outer):
+    connected=reachable_outside()
+    boundary=sorted(edge(c,n) for c in connected for n in neighbors(c) if n in trial_outer-connected)
+    assert boundary
+    opened.add(boundary[0])
+# Optional gates must never be the only route, including during aquatic lockdown.
+shifts=[e for e in extra[100:] if e not in opened and all(c not in themes[0] for c in e)][:48]
+assert len(shifts)==48
 opened|=inside_edges(gl)
 gates=[edge((17,13),(17,12)),edge((17,21),(17,22)),edge((13,17),(12,17)),edge((21,17),(22,17))]
 opened.update(gates)
@@ -1056,6 +1075,81 @@ put("round/init",get("round/init").strip()+"\n"+call("hazards/reset"))
 # Keep the trial boundary shutters independent from optional rotating gates.
 # Ground support must never produce commands below the minimum build height.
 put("winter/terrain","\n".join(line for line in get("winter/terrain").splitlines() if not re.search(r" -8[0-9] ",line)))
+
+
+# Final terrain integration: anchor the entire footprint down to the vanilla
+# superflat substrate, and smoothly grade the exterior to the original surface.
+# The 16x16 chunk footprint is within Minecraft's 256 forced-chunk limit.
+put("setup_inner",get("setup_inner").replace(f"forceload add 0 0 {M+8} {M}","forceload add -16 -16 239 239").strip())
+foundation=[]
+for x in range(0,M+9,16):
+    for z in range(0,M+1,16):
+        foundation.append(fill(x,z,min(x+15,M+8),min(z+15,M),-79,-63,"stone"))
+put("winter/foundation",foundation)
+terrain=[]
+# A 16-block gradient surrounding the full rectangle: one block of elevation
+# change per block, no floating edge and no sheer exposed foundation.
+for x in range(-16,235):
+    for z in range(-16,227):
+        if 0<=x<=M+8 and 0<=z<=M:continue
+        distance=max(0,-x,x-(M+8),-z,z-M)
+        if distance>16:continue
+        top=-61-distance
+        if top>-79:terrain += [setb(x,top,z,"snow_block")]
+        if top>-78:terrain += [fill(x,z,x,z,-79,top-1,"stone")]
+# Combine consecutive identical columns along Z to keep command count manageable.
+# The exterior consists of nested rectangular terraces.
+terrain=[]
+for d in range(1,17):
+    top=-61-d
+    for x,z,X,Z in [(-d,-d,M+8+d,-d),(-d,M+d,M+8+d,M+d),(-d,-d+1,-d,M+d-1),(M+8+d,-d+1,M+8+d,M+d-1)]:
+        for a in range(x,X+1,16):
+            for b in range(z,Z+1,16):
+                A=min(a+15,X);B=min(b+15,Z)
+                terrain += [fill(a,b,A,B,-79,top-1,"stone"),fill(a,b,A,B,top,top,"snow_block")]
+put("winter/terrain",terrain)
+# Defer closure until a gate is actually clear. Open the replacement pair first.
+# Exclude the current pair on each rotation, rather than allowing identical draws.
+for i,pair in enumerate(pairs):
+    pending=[]
+    for k in range(4):
+        pending.append(f"scoreboard players set #village_gate{k} glade {0 if k in pair else 1}")
+    put(f"gates/pair_{i}",[call(f"gates/open_{k}") for k in pair]+pending)
+put("gates/rotate",["scoreboard players set #gate_clock glade 0","execute store result score #gate_next glade run random value 0..4","execute if score #gate_next glade >= #gate_pair glade run scoreboard players add #gate_next glade 1","scoreboard players operation #gate_pair glade = #gate_next glade"]+[f"execute if score #gate_pair glade matches {i} run function glade:gates/pair_{i}" for i in range(6)])
+put("round/init",get("round/init").replace(call("gates/rotate"),"scoreboard players set #gate_pair glade 0\n"+call("gates/pair_0")).strip())
+pending=[]
+for k in range(4):
+    x,z,X,Z=arch(wall(gates[k]))
+    guard=f"x={x-1},y=-60,z={z-1},dx={X-x+2},dy=4,dz={Z-z+2}"
+    put(f"gates/finish_{k}",[call(f"gates/close_{k}"),f"scoreboard players set #village_gate{k} glade 0"])
+    pending.append(f"execute if score #village_gate{k} glade matches 1 unless entity @a[{guard}] unless entity @e[tag=glade_mob,{guard}] run function glade:gates/finish_{k}")
+put("gates/rotation_tick",get("gates/rotation_tick").strip()+"\n"+"\n".join(pending))
+# Make safe areas fully resistant while occupied and clear lingering regeneration
+# on exiting or expiration. The timer remains shared across all players.
+for i,r in enumerate(shelters):
+    x,z,X,Z=bounds(r)
+    sel=f"x={x},y=-62,z={z},dx={X-x},dy=16,dz={Z-z}"
+    tag=f"glade_inside_rest{i}"
+    t=get("rest/tick")
+    t=t.replace(f"execute as @a[tag={tag}] unless entity @s[{sel}] run tag @s remove {tag}",f"execute as @a[tag={tag}] unless entity @s[{sel}] run effect clear @s regeneration\nexecute as @a[tag={tag}] unless entity @s[{sel}] run effect clear @s resistance\nexecute as @a[tag={tag}] unless entity @s[{sel}] run tag @s remove {tag}")
+    put("rest/tick",t.strip())
+    put(f"rest/expire_{i}",get(f"rest/expire_{i}").strip()+"\n"+f"effect clear @a[tag=glade_runner,{sel}] regeneration\n effect clear @a[tag=glade_runner,{sel}] resistance".replace("\n ","\n"))
+# Only invoke trial mechanics during an active hunt. Do not close doors while
+# any player is still overlapping a boundary; retry each tick when it clears.
+for e in trialdoors:
+    x,z,X,Z=arch(wall(e))
+    guard=f"x={x},y=-60,z={z},dx={X-x},dy=10,dz={Z-z}"
+    # Individual doors close when clear; pending doors retry every tick.
+    pass
+trial_close=[]
+for i,e in enumerate(trialdoors):
+    x,z,X,Z=arch(wall(e))
+    guard=f"x={x},y=-60,z={z},dx={X-x},dy=10,dz={Z-z}"
+    put(f"winter/trial_door_{i}",[fill(x,z,X,Z,-60,-49,"iron_bars"),f"scoreboard players set #trial_door{i} glade 0"])
+    trial_close.append(f"execute if score #trial_door{i} glade matches 1 unless entity @a[{guard}] run function glade:winter/trial_door_{i}")
+put("winter/trial_lock",[f"scoreboard players set #trial_door{i} glade 1" for i in range(len(trialdoors))]+[line for line in get("winter/trial_lock").splitlines() if not line.startswith("fill ")]+trial_close)
+put("winter/trial_tick",get("winter/trial_tick").strip()+"\n"+"\n".join("execute if score #trial_lock glade matches 1 run "+line for line in trial_close))
+put("winter/trial_open",get("winter/trial_open").strip()+"\n"+"\n".join(f"scoreboard players set #trial_door{i} glade 0" for i in range(len(trialdoors))))
 
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
