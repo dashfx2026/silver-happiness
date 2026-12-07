@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.6.1 gameplay and validate references
+      - name: Generate v2.6.2 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: security-audit-v2.6.1
+          name: security-audit-v2.6.2
           path: project/security/
           if-no-files-found: warn
       - name: Headless Minecraft command-loading smoke test
@@ -184,6 +184,7 @@ jobs:
               rcon("forceload add -48 96 -1 111")
               rcon("forceload add 240 96 271 111")
               rcon("forceload add 144 -32 159 -16")
+              rcon("forceload add 272 80 319 127")
               time.sleep(8)
               world_failures=[]
               for cmd in [
@@ -200,11 +201,11 @@ jobs:
                   "execute if block 0 -33 0 minecraft:deepslate_bricks",
                   "execute if block 0 -63 0 minecraft:stone",
                   "execute if block -3 -63 105 minecraft:stone",
-                  "execute if block -3 -45 105 minecraft:deepslate_tiles",
+                  "execute unless block -3 -45 105 minecraft:air",
                   "execute if block -39 -45 105 minecraft:deepslate_tiles",
                   "execute if block -42 -33 105 minecraft:stone_bricks",
                   "execute if block 252 -44 105 minecraft:crying_obsidian",
-                  "execute if block 255 -45 105 minecraft:snow_block",
+                  "execute if block 255 -45 105 minecraft:smooth_quartz",
                   "execute if block 150 -45 -23 minecraft:air",
                   "execute if block 146 -45 -23 minecraft:cracked_stone_bricks",
                   "execute if block 240 -45 105 minecraft:polished_blackstone_bricks",
@@ -308,6 +309,24 @@ jobs:
               check("execute if score #escape glade matches 1")
               rcon("function glade:round/unlock")
               check("execute if score #escape glade matches 1")
+              # Verify a continuous five-block-wide bridge, with no obstacles
+              # at feet or head height, and the sanctuary at its far end.
+              for x in range(253,285):
+                  for z in range(103,108):
+                      check(f"execute unless block {x} -45 {z} minecraft:air")
+                      check(f"execute if block {x} -44 {z} minecraft:air")
+                      check(f"execute if block {x} -43 {z} minecraft:air")
+              check("execute if block 270 -50 95 minecraft:air")
+              check("execute if block 302 -44 93 minecraft:packed_ice")
+              check("execute if block 305 -45 105 minecraft:smooth_quartz")
+              check("execute if block 289 -33 105 minecraft:quartz_bricks")
+              rt=pathlib.Path("src/main/resources/data/glade/function/round/tick.mcfunction").read_text()
+              assert any("x=291,y=-45,z=102,dx=28" in line and "function glade:round/win" in line for line in rt.splitlines()),"Victory must occur beyond the bridge"
+              # All thirty generated supply caches must be distinct barrel positions.
+              loot=set()
+              for fn in pathlib.Path("src/main/resources/data/glade/function/build").glob("loot62_*.mcfunction"):
+                  loot.update(re.findall(r"setblock (-?\d+ -?\d+ -?\d+) barrel",fn.read_text()))
+              assert len(loot)==30,loot
               if errors: raise RuntimeError("Function errors during setup: "+repr(errors))
               print("WORLD SMOKE PASS: maze setup completed and all six registered hunters spawned; terrain, empty safe timer and gate transitions verified")
           finally:
@@ -331,7 +350,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.6.1-Winter-Hunt
+          name: THE-GLADE-v2.6.2-Winter-Hunt
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
