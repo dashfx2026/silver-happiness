@@ -1075,6 +1075,98 @@ p.write_text(j)
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.2.0-alpha","2.3.0-alpha"))
 
+
+# v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
+# Allocate separate UV islands per cuboid, including existing geometry, to prevent
+# all faces sharing the same noisy texture. Each creature gets its own material atlas.
+art={
+ "griever":((55,58,63),(123,132,139),(191,52,30),[(0,3,0),(2,4,0)]),
+ "stalker":((34,28,48),(95,72,112),(193,156,245),[(0,3,0),(2,4,0)]),
+ "hollow":((61,57,48),(136,126,99),(230,105,26),[(0,3,0),(2,4,0)]),
+ "krampus":((65,35,26),(144,115,75),(250,58,32),[(0,3,0),(2,4,0)]),
+ "lurker":((18,57,61),(63,119,112),(103,245,213),[(0,3,0),(2,4,0)]),
+ "angel":((49,44,57),(137,128,144),(237,209,104),[(0,3,0),(2,4,0)])
+}
+def detail_cube(o,sz,material,rotation=None,pivot=None):
+    c={"origin":o,"size":sz,"uv":[0,0],"_material":material}
+    if rotation:c["rotation"]=rotation;c["pivot"]=pivot or [o[k]+sz[k]/2 for k in range(3)]
+    return c
+for name,(dark,light,glow,_) in art.items():
+    modelpath=assets/f"geckolib/models/entity/{name}.geo.json"
+    model=json.loads(modelpath.read_text());g=model["minecraft:geometry"][0];bs=g["bones"]
+    original={b["name"]:b for b in bs}
+    def attach(parent,items):
+        if parent not in original:return
+        original[parent].setdefault("cubes",[]).extend(items)
+    def bodybounds(b):
+        cs=b.get("cubes",[])
+        if not cs:return None
+        lo=[min(c["origin"][k] for c in cs) for k in range(3)]
+        hi=[max(c["origin"][k]+c["size"][k] for c in cs) for k in range(3)]
+        return lo,hi
+    for bn,b in list(original.items()):
+        bb=bodybounds(b)
+        if not bb:continue
+        lo,hi=bb;w,h,d=[max(1,hi[k]-lo[k]) for k in range(3)]
+        mid=[(lo[k]+hi[k])/2 for k in range(3)]
+        if "head" in bn.lower():
+            # Recessed dark face, raised glowing eyes, individual jagged teeth.
+            y=lo[1]+h*.62;z=lo[2]-1.1
+            attach(bn,[detail_cube([mid[0]-w*.36,y-1,z],[w*.72,3,1.2],"shadow")])
+            for side in [-1,1]:
+                attach(bn,[detail_cube([mid[0]+side*w*.22-1,y,z-.35],[2,1.4,.8],"glow")])
+            for i in range(5):
+                attach(bn,[detail_cube([mid[0]-w*.3+i*w*.13,lo[1]+h*.12,lo[2]-.7],[.7,1.6+(i%2),1],"bone")])
+            if name in ("griever","stalker","hollow","krampus"):
+                for side in [-1,1]:
+                    attach(bn,[detail_cube([mid[0]+side*w*.38-1,hi[1]-.5,mid[2]],[2,3 if name=="stalker" else 5,2],"bone",[0,0,side*-22])])
+        if bn.lower() in ("body","torso","chest"):
+            # Anatomical ribs and torn overlapping armor on the front, raised spine behind.
+            for i in range(4):
+                y=lo[1]+h*(.19+i*.16)
+                for side in [-1,1]:
+                    attach(bn,[detail_cube([mid[0]+side*w*.20-w*.17,y,lo[2]-.8],[w*.34,1.3,1.4],"bone" if name in ("hollow","angel") else "plate",[0,0,side*12])])
+            for i in range(4):
+                attach(bn,[detail_cube([mid[0]-1,lo[1]+h*(.18+i*.19),hi[2]-.2],[2,2,2],"plate")])
+        if "arm" in bn.lower() or "hand" in bn.lower():
+            for i in range(3):
+                attach(bn,[detail_cube([lo[0]+w*(.15+i*.3),lo[1]-2.3,lo[2]+d*.2],[max(.7,w*.18),3,1.2],"bone")])
+        if "leg" in bn.lower():
+            attach(bn,[detail_cube([lo[0]-.3,lo[1]+h*.35,lo[2]-.7],[w+.6,2,1.3],"plate")])
+        if name=="lurker" and ("fin" in bn or "tail" in bn):
+            for i in range(4):
+                attach(bn,[detail_cube([lo[0]+w*i/4,hi[1]-.3,mid[2]],[max(1,w/5),2+i%2,1],"bone")])
+        if name=="angel" and "wing" in bn:
+            for i in range(7):
+                attach(bn,[detail_cube([lo[0]+w*i/7,lo[1]-3-i%3,mid[2]],[max(1,w/8),5+i%3,1.5],"bone",[0,0,(-1 if "left" in bn else 1)*8])])
+    # Individual packed box UVs, with directional face shading and patterned pixels.
+    # 512px atlas permits distinct faces even for the broad wings and body.
+    size=512; atlas=bytearray(size*size*4); px=py=1;rowh=0
+    rr=random.Random("winter_v23_"+name)
+    for b in bs:
+        for c in b.get("cubes",[]):
+            material=c.pop("_material","skin")
+            W,H,D=[max(1,int(__import__("math").ceil(v))) for v in c["size"]]
+            tw=2*(W+D)+2;th=H+D+2
+            if px+tw>=size:px=1;py+=rowh+1;rowh=0
+            assert py+th<size,(name,"atlas overflow")
+            c["uv"]=[px,py];rowh=max(rowh,th)
+            base={"skin":dark,"plate":light,"bone":tuple(min(255,int(v*.65+90)) for v in light),"shadow":(12,10,16),"glow":glow}[material]
+            for v in range(th-1):
+                for u in range(tw-1):
+                    shade=1.10 if v<D else (.78 if u<D else 1 if u<D+W else .9)
+                    ridge=7 if (u+v)%5==0 else -7 if (u*3+v)%11==0 else 0
+                    if material=="skin" and (u*7+v*3)%29<2:ridge+=30
+                    if material=="plate" and (u==0 or v==0 or u==tw-3):ridge+=25
+                    noise=0 if material=="glow" else rr.randint(-8,8)
+                    color=[max(0,min(255,int(k*shade+ridge+noise))) for k in base]
+                    pos=((py+v)*size+px+u)*4;atlas[pos:pos+4]=bytes(color+[255])
+            px+=tw+1
+    g["description"]["texture_width"]=size;g["description"]["texture_height"]=size
+    modelpath.write_text(json.dumps(model))
+    raw=b"".join(b"\0"+bytes(atlas[y*size*4:(y+1)*size*4]) for y in range(size))
+    (assets/f"textures/entity/{name}.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",size,size,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b""))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
