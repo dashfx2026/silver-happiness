@@ -1464,6 +1464,118 @@ put("winter/intro",get("winter/intro").strip()+"\nexecute if score #intro glade 
 put("winter/trigger",get("winter/trigger").strip()+"\nstopsound @a master minecraft:block.note_block.bell")
 put("help",["tellraw @s "+msg("THE GLADE v2.4 — The Cursed Labyrinth","gold"),"tellraw @s "+msg("Four unique relay challenges and the Drowned Temple trial unlock the east exit.","yellow"),"tellraw @s "+msg("Host: setup, winter/register, winter/arm. Safe areas have 120 seconds of occupied time.","green")])
 
+
+# v2.5 stage 1: distinguishable creature audio, directional relay beacons,
+# deep-water recovery and a functional on-demand aquatic encounter.
+p=java/"Hunter.java"
+j=p.read_text()
+anchor=' private final AnimatableInstanceCache cache='
+assert anchor in j
+j=j.replace(anchor,''' private int gladeAudioCooldown=0, gladePreviousHurt=0;
+ private boolean gladeDeathSound=false;
+ private final AnimatableInstanceCache cache=''')
+anchor='  super.tick();'
+assert anchor in j
+j=j.replace(anchor,anchor+'''
+  if (level() instanceof ServerLevel audioLevel) {
+   String kind=getType()==Glade.LURKER.get()?"lurker":getType()==Glade.ANGEL.get()?"angel":getType()==Glade.KRAMPUS.get()?"krampus":getType()==Glade.HOLLOW.get()?"hollow":getType()==Glade.STALKER.get()?"stalker":"griever";
+   String phase=null;
+   if (!isAlive() && !gladeDeathSound) {gladeDeathSound=true;phase="death";}
+   else if (isAlive() && hurtTime>gladePreviousHurt) phase="hurt";
+   else if (isAlive() && --gladeAudioCooldown<=0) {
+    gladeAudioCooldown=45+random.nextInt(45);
+    for(ServerPlayer listener:audioLevel.players()) {
+     if(!listener.isSpectator() && !listener.isCreative() && distanceToSqr(listener)<400) {phase="approach";break;}
+    }
+   }
+   gladePreviousHurt=hurtTime;
+   if(phase!=null){
+    var command="execute positioned "+getX()+" "+getY()+" "+getZ()+" run function glade:audio/"+kind+"/"+phase;
+    audioLevel.getServer().getCommands().performPrefixedCommand(audioLevel.getServer().createCommandSourceStack().withLevel(audioLevel).withSuppressedOutput(),command);
+   }
+  }
+''',1)
+p.write_text(j)
+# Sound commands use positional vanilla samples, not copyrighted audio files.
+profiles={
+ "hollow":[("entity.iron_golem.step",.85,.55),("entity.ravager.hurt",.9,.65),("entity.ravager.death",1,.55)],
+ "stalker":[("entity.spider.step",.75,1.3),("entity.phantom.hurt",.9,1.35),("entity.phantom.death",1,1.3)],
+ "griever":[("entity.zombie.attack_iron_door",.65,.6),("entity.hoglin.hurt",.9,.7),("entity.hoglin.death",1,.65)],
+ "krampus":[("block.chain.step",.95,.55),("entity.warden.hurt",.9,.8),("entity.warden.death",1,.8)],
+ "lurker":[("entity.drowned.ambient_water",.9,.6),("entity.guardian.hurt",.9,.7),("entity.guardian.death",1,.6)],
+ "angel":[("entity.phantom.flap",.85,.55),("entity.ghast.hurt",.9,.85),("entity.ghast.death",1,.75)]
+}
+for kind,profile in profiles.items():
+    for phase,(snd,volume,pitch) in zip(("approach","hurt","death"),profile):
+        put(f"audio/{kind}/{phase}",[f"playsound minecraft:{snd} hostile @a[distance=..28] ~ ~ ~ {volume} {pitch} 0"])
+beacons=["scoreboard players add #relay_ping glade 1"]
+for i,c in enumerate(relays):
+    x,z=center(c)
+    beacons += [f"execute if score #relay_ping glade matches 400 if score #relay{i} glade matches 0 positioned {x} -59 {z} run playsound minecraft:block.amethyst_block.chime master @a[tag=glade_runner,distance=..64] ~ ~ ~ 4 {0.8+i*.14} 0",f"execute if score #relay{i} glade matches 0 positioned {x} -58 {z} if entity @a[tag=glade_runner,distance=..20] run particle minecraft:end_rod ~ ~ ~ .3 .7 .3 .01 1 normal @a[tag=glade_runner,distance=..20]"]
+beacons += ["execute if score #relay_ping glade matches 400.. run scoreboard players set #relay_ping glade 0"]
+put("relay/beacons",beacons)
+put("round/init",get("round/init").strip()+"\nscoreboard players set #relay_ping glade 0")
+put("round/tick",get("round/tick").strip()+"\n"+call("relay/beacons"))
+# Fix the original perimeter guard: the basin is below the usual maze floor.
+# Only expand the vertical guard, preserving the original horizontal boundaries.
+t=get("round/tick")
+t=t.replace("y=-63,z=0,dx=218,dy=20","y=-74,z=0,dx=218,dy=35")
+put("round/tick",t)
+# The original Lurker spawn was inside a submerged pillar. Use an unobstructed
+# water cell and keep the native mob inside the full deep basin.
+oldspawn=spawnpos
+spawnpos=f"{ax+2.5} -67 {az+2.5}"
+put("winter/encounters","\n".join(l for l in get("winter/encounters").splitlines() if "glade_aquatic" not in l))
+put("winter/lurker_spawn",[f'execute unless entity @e[tag=glade_aquatic] if block {ax+2} -67 {az+2} water run summon glade:lurker {spawnpos} {{Tags:["glade_mob","glade_aquatic"],PersistenceRequired:1b}}'])
+put("winter/aquatic_tick",[
+    f"execute as @a[tag=glade_runner,{water_sel}] at @s if block ~ ~ ~ water run effect give @s dolphins_grace 2 0 true",
+    f"execute as @e[tag=glade_aquatic] at @s unless entity @s[{water_sel}] run tp @s {spawnpos}",
+    f"execute if score #trial_lock glade matches 1 if score #lurker_spawned glade matches 0 run function glade:winter/lurker_spawn",
+    "execute if entity @e[tag=glade_aquatic] run scoreboard players set #lurker_spawned glade 1"
+])
+put("round/init",get("round/init").strip()+"\nscoreboard players set #lurker_spawned glade 0")
+put("winter/trial_lock",get("winter/trial_lock").strip()+"\nscoreboard players set #lurker_spawned glade 0\n"+call("winter/lurker_spawn"))
+put("winter/trial_abort",get("winter/trial_abort").strip()+"\nkill @e[tag=glade_aquatic]")
+# Widen alternating platforms and use a uniform one-block elevation difference.
+# Keep the original sequential checkpoint locations and all recovery ladders.
+easy=[]
+collapse=[]
+reset=[]
+for i,(x,z,y) in enumerate(course):
+    if i in marks:continue
+    # Extend toward the previous landing, so each gap is at most two blocks.
+    px,pz,py=course[i-1]
+    u=x+(1 if px>x else -1 if px<x else 0);v=z+(1 if pz>z else -1 if pz<z else 0)
+    block="dark_prismarine"
+    easy += [setb(x,y,z,block),setb(u,y,v,block)]
+    sc=f"#float{i}"
+    sel=f"x={min(x,u)},y={y+1},z={min(z,v)},dx={abs(u-x)},dy=0,dz={abs(v-z)}"
+    collapse += [f"execute if score {sc} glade matches 0..99 if entity @a[tag=glade_runner,{sel}] run scoreboard players add {sc} glade 1",f"execute if score {sc} glade matches 1..99 unless entity @a[tag=glade_runner,{sel}] run scoreboard players set {sc} glade 0",f"execute if score {sc} glade matches 80 run playsound minecraft:block.stone.break block @a[tag=glade_runner,{sel}] {x} {y} {z} .8 .7",f"execute if score {sc} glade matches 100 run function glade:winter/float_drop_{i}",f"execute if score {sc} glade matches 101.. run scoreboard players add {sc} glade 1",f"execute if score {sc} glade matches 180.. unless entity @a[{sel}] run function glade:winter/float_reset_{i}"]
+    put(f"winter/float_drop_{i}",[setb(x,y,z,"air"),setb(u,y,v,"air"),f"scoreboard players set {sc} glade 101"])
+    put(f"winter/float_reset_{i}",[setb(x,y,z,block),setb(u,y,v,block),f"scoreboard players set {sc} glade 0"])
+    reset.append(call(f"winter/float_reset_{i}"))
+put("winter/cistern",get("winter/cistern").strip()+"\n"+"\n".join(easy))
+put("winter/float_tick",collapse)
+put("winter/float_reset",reset)
+put("winter/trial_tick",get("winter/trial_tick").strip()+"\nexecute if score #trial_lock glade matches 1 run function glade:winter/float_tick")
+for n in ["winter/trial_lock","winter/trial_abort"]:
+    put(n,get(n).strip()+"\n"+call("winter/float_reset"))
+# Visible crimson Angel: red team outline and red dust trail. This is a
+# visibility aid independent of shader support, not a dynamic light source.
+put("winter/angel_visibility",[
+    "team add glade_angel_red",
+    "team modify glade_angel_red color red",
+    "team join glade_angel_red @e[tag=glade_angel]",
+    "effect give @e[tag=glade_angel] glowing 3 0 true"
+])
+put("winter/angel_spawn",get("winter/angel_spawn").strip()+"\n"+call("winter/angel_visibility"))
+put("winter/angel_tick",get("winter/angel_tick").strip()+"\nexecute as @e[tag=glade_angel] at @s run particle minecraft:dust{color:[1.0,0.03,0.03],scale:1.2} ~ ~1 ~ .65 .8 .65 .02 3 normal @a\n effect give @e[tag=glade_angel] glowing 3 0 true".replace("\n ","\n"))
+# Prevent natural vanilla mob generation and remove unwanted hostile mobs
+# inside the event world without touching custom mobs, players or projectiles.
+put("winter/vanilla_guard",["gamerule minecraft:spawn_mobs false"]+[f"kill @e[type=minecraft:{kind},x=-16,y=-64,z=-16,dx=255,dy=384,dz=255]" for kind in ["zombie","skeleton","creeper","spider","cave_spider","drowned","husk","stray","phantom","enderman","witch","slime","zombie_villager","pillager","breeze","bogged"]])
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/vanilla_guard"))
+put("winter/tick",get("winter/tick").strip()+"\nexecute if score #ready glade matches 1 run function glade:winter/vanilla_guard")
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -1480,7 +1592,7 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.4.0-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.5.0-alpha"))
 
 
 # v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
@@ -1492,7 +1604,7 @@ art={
  "hollow":((61,57,48),(136,126,99),(230,105,26),[(0,3,0),(2,4,0)]),
  "krampus":((65,35,26),(144,115,75),(250,58,32),[(0,3,0),(2,4,0)]),
  "lurker":((18,57,61),(63,119,112),(103,245,213),[(0,3,0),(2,4,0)]),
- "angel":((49,44,57),(137,128,144),(237,209,104),[(0,3,0),(2,4,0)])
+ "angel":((49,20,26),(137,48,56),(255,48,48),[(0,3,0),(2,4,0)])
 }
 def detail_cube(o,sz,material,rotation=None,pivot=None):
     c={"origin":o,"size":sz,"uv":[0,0],"_material":material}
