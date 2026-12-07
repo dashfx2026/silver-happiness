@@ -524,6 +524,99 @@ put("winter/tick",get("winter/tick").strip()+"\n"+'\n'.join([
 # Reset the cinematic state on stopping the round.
 put("stop",get("stop").strip()+"\nscoreboard players set #winter glade 0\nbossbar set glade:aquatic visible false")
 
+# Original winter creature models, with native controlled movement.
+p=java/"Glade.java"
+j=p.read_text().replace(' private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register(', ' public static final DeferredHolder<EntityType<?>,EntityType<Hunter>> LURKER = register("lurker",1.0f,1.5f);\n public static final DeferredHolder<EntityType<?>,EntityType<Hunter>> ANGEL = register("angel",1.1f,2.3f);\n private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register(')
+j=j.replace('  e.put(HOLLOW.get(),','  e.put(LURKER.get(),Hunter.stats(40,.23,6,18,.2).build());\n  e.put(ANGEL.get(),Hunter.stats(50,.24,6,40,.25).build());\n  e.put(HOLLOW.get(),')
+assert 'e.put(LURKER.get()' in j and 'LURKER = register' in j
+p.write_text(j)
+p=java/"Client.java"
+j=p.read_text().replace('  e.registerEntityRenderer(Glade.HOLLOW.get(),','  e.registerEntityRenderer(Glade.LURKER.get(),c->new GeoEntityRenderer<>(c,Glade.LURKER.get()));\n  e.registerEntityRenderer(Glade.ANGEL.get(),c->new GeoEntityRenderer<>(c,Glade.ANGEL.get()));\n  e.registerEntityRenderer(Glade.HOLLOW.get(),')
+assert 'Glade.LURKER.get()' in j
+p.write_text(j)
+def winter_model(name,parts,cycle,colors):
+    model={"format_version":"1.12.0","minecraft:geometry":[{"description":{"identifier":"geometry."+name,"texture_width":64,"texture_height":64,"visible_bounds_width":8,"visible_bounds_height":5,"visible_bounds_offset":[0,1.5,0]},"bones":[]}]}
+    out=model["minecraft:geometry"][0]["bones"]
+    for bn,piv,par,cs in parts:
+        item={"name":bn,"pivot":piv,"cubes":[{"origin":o,"size":sz,"uv":uv} for o,sz,uv in cs]}
+        if par:item["parent"]=par
+        out.append(item)
+    (assets/f"geckolib/models/entity/{name}.geo.json").write_text(json.dumps(model))
+    animations={}
+    for action,period,amplitude in [("idle",2,0.45),("walk",0.75,1),("attack",0.5,1.5)]:
+        animations[action]={"loop":action!="attack","animation_length":period,"bones":{bn:{"rotation":{"0.0":[v*amplitude for v in xyz],str(period/2):[-v*amplitude for v in xyz],str(period):[v*amplitude for v in xyz]}} for bn,xyz in cycle.items()}}
+    (assets/f"geckolib/animations/entity/{name}.animation.json").write_text(json.dumps({"format_version":"1.8.0","animations":animations}))
+    rows=[]; rr=random.Random(name)
+    for y in range(64):
+        row=bytearray()
+        for x in range(64):
+            c=colors[(x//16+y//16)%len(colors)];d=rr.randrange(-12,13)
+            row.extend([max(0,min(255,n+d)) for n in c]+[255])
+        rows.append(b"\0"+bytes(row))
+    (assets/f"textures/entity/{name}.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",64,64,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(b"".join(rows)))+chunk(b"IEND",b""))
+    if lang.exists():
+        ll=json.loads(lang.read_text());ll["entity.glade."+name]={"lurker":"Aquatic Lurker","angel":"Fallen Angel"}[name];lang.write_text(json.dumps(ll))
+winter_model("lurker",[
+("root",[0,0,0],None,[]),
+("body",[0,10,0],"root",[([-6,5,-7],[12,11,14],[0,0]),([-3,14,-4],[6,5,10],[0,32])]),
+("head",[0,12,-6],"body",[([-7,8,-14],[14,11,8],[0,0]),([-6,5,-16],[12,4,8],[24,32]),([-6,12,-15],[3,3,2],[48,0]),([3,12,-15],[3,3,2],[48,0])]),
+("tail",[0,10,7],"body",[([-3,6,7],[6,8,13],[0,32]),([-1,2,19],[2,16,5],[32,16])]),
+("left_fin",[6,10,0],"body",[([6,7,-2],[12,2,10],[32,0])]),
+("right_fin",[-6,10,0],"body",[([-18,7,-2],[12,2,10],[32,0])]),
+("jaw",[0,8,-10],"head",[([-5,3,-15],[10,3,8],[24,32]),([-4,5,-15],[2,3,2],[48,0]),([2,5,-15],[2,3,2],[48,0])])
+],{"tail":[0,32,0],"left_fin":[0,0,22],"right_fin":[0,0,-22],"jaw":[12,0,0]},[(17,43,49),(42,82,76),(112,185,162),(9,22,30)])
+winter_model("angel",[
+("root",[0,0,0],None,[]),
+("body",[0,16,0],"root",[([-5,15,-4],[10,15,8],[0,0]),([-4,6,-3],[8,11,6],[0,32])]),
+("head",[0,30,0],"body",[([-4,30,-4],[8,9,8],[0,0]),([-3,33,-5],[2,2,1],[48,0]),([1,33,-5],[2,2,1],[48,0])]),
+("halo",[0,42,0],"head",[([-7,42,-7],[14,1,2],[32,32]),([-7,42,-5],[2,1,10],[32,32]),([5,42,-5],[2,1,6],[32,32]),([-7,42,5],[9,1,2],[32,32])]),
+("left_wing",[5,27,4],"body",[([5,20,3],[12,10,2],[0,32]),([14,13,3],[7,15,2],[0,32]),([20,8,3],[4,15,2],[32,0])]),
+("right_wing",[-5,27,4],"body",[([-17,20,3],[12,10,2],[0,32]),([-21,13,3],[7,15,2],[0,32]),([-24,8,3],[4,15,2],[32,0])]),
+("left_arm",[5,27,0],"body",[([5,8,-2],[4,19,4],[0,32])]),
+("right_arm",[-5,27,0],"body",[([-9,8,-2],[4,19,4],[0,32])]),
+("left_leg",[2,15,0],"root",[([0,0,-2],[4,15,4],[0,32])]),
+("right_leg",[-2,15,0],"root",[([-4,0,-2],[4,15,4],[0,32])])
+],{"left_wing":[0,35,15],"right_wing":[0,-35,-15],"body":[5,0,0],"left_arm":[18,0,0],"right_arm":[-18,0,0]},[(30,29,35),(101,94,98),(173,166,151),(74,15,22)])
+# Native pursuit uses line-of-sight, water boundaries and collision-aware movement.
+p=java/"Hunter.java"
+j=p.read_text()
+needle='  super.tick();'
+assert needle in j
+j=j.replace(needle,needle+'''
+  if (level() instanceof ServerLevel winterLevel && (getType()==Glade.LURKER.get() || getType()==Glade.ANGEL.get())) {
+   boolean aquatic = getType()==Glade.LURKER.get();
+   setNoGravity(true);
+   getNavigation().stop();
+   Player prey=null;
+   double best=aquatic?324:1600;
+   for (ServerPlayer candidate:winterLevel.players()) {
+    if (!candidate.isAlive() || candidate.isSpectator() || candidate.isCreative()) continue;
+    if (candidate.getX()>=78 && candidate.getX()<=132 && candidate.getZ()>=78 && candidate.getZ()<=132) continue;
+    if (aquatic && !candidate.isInWater()) continue;
+    if (aquatic && (candidate.getX()<97 || candidate.getX()>114 || candidate.getZ()<25 || candidate.getZ()>42)) continue;
+    double d=distanceToSqr(candidate);
+    if (d<best && hasLineOfSight(candidate)) {best=d;prey=candidate;}
+   }
+   if (prey!=null) {
+    var offset=prey.position().add(0,aquatic?0.6:1.1,0).subtract(position());
+    var step=offset.normalize().scale(aquatic?.19:.28);
+    if (best<4) step=step.scale(.25);
+    if (aquatic && !winterLevel.getFluidState(net.minecraft.core.BlockPos.containing(position().add(step))).is(net.minecraft.tags.FluidTags.WATER)) step=net.minecraft.world.phys.Vec3.ZERO;
+    if (winterLevel.noCollision(this,getBoundingBox().move(step))) setDeltaMovement(step);
+    else setDeltaMovement(0,0,0);
+    if (best<4 && tickCount%24==0) doHurtTarget(winterLevel,prey);
+   } else {
+    setDeltaMovement(0,0,0);
+   }
+  }
+''',1)
+p.write_text(j)
+# Switch prototypes to original native entities, preserving tagged cleanup and encounter timing.
+put("winter/encounters","\n".join(line.replace("summon minecraft:drowned","summon glade:lurker") for line in get("winter/encounters").splitlines() if "item replace entity" not in line))
+put("winter/angel_spawn",get("winter/angel_spawn").replace("summon minecraft:phantom","summon glade:angel").strip())
+# Native health bars are inherited from Hunter; suppress duplicate command bossbars.
+put("winter/tick","\n".join(line for line in get("winter/tick").splitlines() if "winter/bars_tick" not in line))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
