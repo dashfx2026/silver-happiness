@@ -2600,6 +2600,40 @@ for i,((cx,cz),cmds) in enumerate(ml63):
     pos=f"{cx*16} {cz*16}"
     put(f"build/mountain63_{i}",[f"forceload add {pos}",*cmds,f"forceload remove {pos}",f"schedule function glade:build/mountain63_{i+1} 1t replace" if i+1<len(ml63) else call("build/ring_finish")])
 
+
+# v2.6.3 stage 4: per-player monster kills, distinct cache visits, relay participation.
+adv63=root.parent/"advancement"/"finale"
+adv63.mkdir(parents=True,exist_ok=True)
+def advancement63(name,trigger,conditions,reward):
+    (adv63/(name+".json")).write_text(json.dumps({"criteria":{"event":{"trigger":trigger,"conditions":conditions}},"rewards":{"function":"glade:"+reward}}))
+for kind in ["griever","stalker","hollow","krampus","lurker","angel"]:
+    advancement63("kill_"+kind,"minecraft:player_killed_entity",{"entity":{"type":"glade:"+kind}},"finale/kill_"+kind)
+    put("finale/kill_"+kind,[f"advancement revoke @s only glade:finale/kill_{kind}","execute if score #state glade matches 1 if entity @s[tag=glade_runner] run scoreboard players add @s g63_dkill 1"])
+for i,(a,b) in enumerate(chosen62):
+    x,z=a*7+3,b*7+3
+    advancement63("cache_"+str(i),"minecraft:default_block_use",{"location":[{"condition":"minecraft:location_check","predicate":{"position":{"x":{"min":x,"max":x+1},"y":{"min":-44,"max":-43},"z":{"min":z,"max":z+1}},"block":{"blocks":["minecraft:barrel"]}}}]},"finale/cache_"+str(i))
+    put("finale/cache_"+str(i),["execute if score #state glade matches 1 if entity @s[tag=glade_runner] run scoreboard players add @s g63_dcache 1",f"execute unless entity @s[tag=glade_runner] run advancement revoke @s only glade:finale/cache_{i}"])
+for i,c in enumerate(relays):
+    x,z=center(c)
+    n=f"relay/{i}"
+    put(n,[f"execute if score #relay{i} glade matches 0 positioned {x} -44 {z} as @a[tag=glade_runner,distance=..12] run scoreboard players add @s g63_drelay 1",*get(n).splitlines()])
+put("finale/objectives",get("finale/objectives").strip()+"\n"+"\n".join("scoreboard objectives add g63_d"+k+" dummy" for k in ["kill","cache","relay"]))
+put("finale/init",get("finale/init").strip()+"\n"+"\n".join("scoreboard players set @a[tag=g63_roster] g63_d"+k+" 0" for k in ["kill","cache","relay"])+"\n"+"\n".join(f"advancement revoke @a[tag=g63_roster] only glade:finale/cache_{i}" for i in range(30)))
+extraawards63=[]
+for i,(k,label) in enumerate([("kill","Most Monsters Slain"),("cache","Most Unique Supply Caches"),("relay","Most Relay Completions Assisted")]):
+    t=1500+i*90;n=f"finale/extra_{i}";obj="g63_d"+k
+    put(n,["tag @a remove g63_award","scoreboard players set #g63_best glade 0",f"execute as @a[tag=g63_roster] run scoreboard players operation #g63_best glade > @s {obj}",f"execute as @a[tag=g63_roster] if score @s {obj} = #g63_best glade run tag @s add g63_award","execute if score #g63_best glade matches 1.. run title @a[tag=g63_roster] subtitle "+json.dumps([{"selector":"@a[tag=g63_award]"},{"text":" — "},{"score":{"name":"#g63_best","objective":"glade"}}]),"execute if score #g63_best glade matches 1.. run title @a[tag=g63_roster] title "+msg(label,"gold")])
+    extraawards63.append(f"execute if score #g63_clock glade matches {t} run function glade:{n}")
+ft=get("finale/tick").replace("matches 1500 run function glade:finale/slide_1500","matches 1790 run function glade:finale/slide_1500").replace("matches 1600..","matches 1890..")
+put("finale/tick",ft.strip()+"\n"+"\n".join(extraawards63))
+celebrate63=[]
+for t,note in zip([1,5,9,13,21,29,37,45],[1,1.26,1.5,2,1.5,1.26,1.5,2]):
+    celebrate63.append(f"execute if score #g63_clock glade matches {t} run "+sound("block.note_block.bell","@a[tag=g63_roster]",.8,note))
+for t in [10,30,50,1790]:
+    for x,z in [(360,98),(376,112)]:
+        celebrate63.append(f"execute if score #g63_clock glade matches {t} run particle minecraft:firework {x} -31 {z} 2 3 2 .15 80 force @a[tag=g63_roster]")
+put("finale/tick",get("finale/tick").strip()+"\n"+"\n".join(celebrate63))
+
 # Expand native aquatic AI bounds and preserve vertical confinement.
 p=java/"Hunter.java";j=p.read_text()
 j=j.replace("candidate.getX()<97 || candidate.getX()>114 || candidate.getZ()<25 || candidate.getZ()>42",f"candidate.getX()<{ax} || candidate.getX()>{bx+1} || candidate.getZ()<{az} || candidate.getZ()>{bz+1}")
