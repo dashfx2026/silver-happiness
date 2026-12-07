@@ -2083,6 +2083,41 @@ for i,name in enumerate(relay_names):
 hud += ["scoreboard players set exit_status glade_objectives 1","scoreboard players display name exit_status glade_objectives "+msg("EXIT SEALED","red"),"execute if score #escape glade matches 1 run scoreboard players display name exit_status glade_objectives "+msg("EXIT UNLOCKED","green")]
 put("round/objectives",hud)
 
+
+# v2.6.1 perimeter: irregular broken crosswalls outside each site footprint.
+# Keep the inner promenade and outer bypass clear; no obstruction at exit.
+# Append to existing chunk-local batches before their unload commands.
+additions=[]
+for side in range(4):
+    for k in [0,45,110,167,208]:
+        if side<2:
+            x,z=k,(-36 if side==0 else 246)
+            for a,b in [(0,8),(12,20)]:
+                additions.append(fill(x,z+a*(1 if side==0 else -1),x,z+b*(1 if side==0 else -1),-60,-54,"mossy_stone_bricks") if side==0 else fill(x,z-b,x,z-a,-60,-54,"mossy_stone_bricks"))
+        else:
+            if 88<=k<=120:continue
+            x,z=(-36 if side==2 else 246),k
+            for a,b in [(0,8),(12,20)]:
+                additions.append(fill(x+a,z,x+b,z,-60,-54,"cracked_stone_bricks") if side==2 else fill(x-b,z,x-a,z,-60,-54,"cracked_stone_bricks"))
+# Reinforce the continuous external boundary after all terrain operations.
+for x,z,X,Z in [(-42,-42,252,-42),(-42,252,252,252),(-42,-41,-42,251),(252,-41,252,102),(252,108,252,251)]:
+    additions.append(fill(x,z,X,Z,-60,-49,"stone_bricks"))
+# Reuse the existing chunk batches and keep their scheduling unchanged.
+extra_by_chunk=collections.defaultdict(list)
+for cmd in additions:
+    q=cmd.split();x,y,z,X,Y,Z=map(int,q[1:7]);mat=" ".join(q[7:])
+    for cx in range(x//16,X//16+1):
+        for cz in range(z//16,Z//16+1):
+            extra_by_chunk[(cx,cz)].append(fill(max(x,cx*16),max(z,cz*16),min(X,cx*16+15),min(Z,cz*16+15),y,Y,mat))
+for i,((cx,cz),cmds) in enumerate(batches):
+    n=f"build/ring_{i}"
+    lines=get(n).splitlines()
+    if (cx,cz) in extra_by_chunk:
+        idx=next(k for k,l in enumerate(lines) if l.startswith("forceload remove "))
+        lines[idx:idx]=extra_by_chunk.pop((cx,cz))
+        put(n,lines)
+assert not extra_by_chunk,extra_by_chunk.keys()
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -2192,6 +2227,26 @@ for name,(dark,light,glow,_) in art.items():
     modelpath.write_text(json.dumps(model))
     raw=b"".join(b"\0"+bytes(atlas[y*size*4:(y+1)*size*4]) for y in range(size))
     (assets/f"textures/entity/{name}.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",size,size,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b""))
+
+
+# Repair Hollow locomotion by matching real model bone names, not assumed names.
+hp=assets/"geckolib/models/entity/hollow.geo.json"
+ap=assets/"geckolib/animations/entity/hollow.animation.json"
+hm=json.loads(hp.read_text())["minecraft:geometry"][0]["bones"]
+ha=json.loads(ap.read_text())
+legs=[b for b in hm if "leg" in b["name"].lower() or "thigh" in b["name"].lower()]
+assert len(legs)>=2,("Hollow locomotion bones",[b["name"] for b in hm])
+walkkeys=[k for k in ha["animations"] if "walk" in k.lower() or "run" in k.lower()]
+assert walkkeys,("Hollow locomotion animation",list(ha["animations"]))
+for k in walkkeys:
+    a=ha["animations"][k];a["loop"]=True;a["animation_length"]=.72
+    for i,b in enumerate(legs):
+        v=32 if b["pivot"][0]>=0 else -32
+        a.setdefault("bones",{})[b["name"]]={"rotation":{"0.0":[v,0,0],"0.18":[0,0,0],"0.36":[-v,0,0],"0.54":[0,0,0],"0.72":[v,0,0]}}
+    for b in hm:
+        if b["name"].lower() in ("body","torso"):
+            a["bones"][b["name"]]={"rotation":{"0.0":[3,0,-2],"0.36":[3,0,2],"0.72":[3,0,-2]}}
+ap.write_text(json.dumps(ha))
 
 # Static checks.
 for f in root.rglob("*.mcfunction"):
