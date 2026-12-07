@@ -79,7 +79,26 @@ def wallbuild(w,material="stone_bricks"):
     return result
 for w in [(0,0,0,M),(M,0,M,M),(0,0,M,0),(0,M,M,M)]:build+=wallbuild(w)
 all_edges={edge(a,b) for a in cells for b in neighbors(a)}
-for e in sorted(all_edges-opened-set(shifts)):build+=wallbuild(wall(e),rng.choice(["stone_bricks","stone_bricks","mossy_stone_bricks","tuff_bricks"]))
+# Coherent district palettes, not random materials on individual walls.
+def sector(c):
+    x,z=c
+    if z<12:return "frost"
+    if x<12:return "crypt"
+    if x>22:return "ruins"
+    if z>22:return "forge"
+    return "core"
+palettes_wall={"frost":("stone_bricks","polished_deepslate","cracked_stone_bricks","tuff_bricks"),"crypt":("polished_blackstone_bricks","blackstone","cracked_polished_blackstone_bricks","chiseled_polished_blackstone"),"ruins":("mossy_stone_bricks","tuff_bricks","cracked_stone_bricks","mossy_cobblestone"),"forge":("deepslate_tiles","polished_deepslate","cracked_deepslate_tiles","chiseled_deepslate"),"core":("deepslate_bricks","polished_deepslate","cracked_deepslate_bricks","tuff_bricks")}
+for e in sorted(all_edges-opened-set(shifts)):
+    w=wall(e);x,z,X,Z=w
+    base,trim,weathered,accent=palettes_wall[sector(e[0])]
+    build+= [fill(x,z,X,Z,-60,-49,base),fill(x,z,X,Z,-60,-59,trim),fill(x,z,X,Z,-51,-51,weathered),fill(x,z,X,Z,-49,-49,trim)]
+    a,b=(x,(z+Z)//2) if x==X else ((x+X)//2,z)
+    build.append(fill(a,b,a,b,-57,-54,accent))
+# Reserve a distinct floor palette for each normal corridor cell.
+for c in sorted(outer-set().union(*themes)):
+    x,z=center(c)
+    floor={"frost":"polished_andesite","crypt":"polished_blackstone","ruins":"polished_tuff","forge":"deepslate_tiles","core":"cobbled_deepslate"}[sector(c)]
+    build.append(fill(x-2,z-2,x+2,z+2,-61,-61,floor))
 # Pillars at intersections keep walls connected without closing walkways.
 for x in range(0,M+1,S):
     for z in range(0,M+1,S):
@@ -956,6 +975,87 @@ for i in range(16):
     terrain += [fill(C-3,-17-i,C+3,-17-i,-78,-62-i,"stone") if i<16 else "",setb(C,-61-i,-17-i,"snow_block")]
 put("winter/terrain",[line for line in terrain if line])
 put("build/v21_finish_inner",get("build/v21_finish_inner").replace(call("winter/foundation"),call("winter/terrain")+"\n"+call("winter/foundation")).strip())
+
+
+# v2.3 stage 2: Christmas village and additional integrated hazards.
+village=[]
+houses=[(81,81),(89,81),(113,81),(121,81),(81,91),(121,91),(81,113),(121,113),(89,123),(113,123)]
+for i,(x,z) in enumerate(houses):
+    # Timber-frame facades, warm windows, steep gabled roofs, snow and eaves.
+    for u in (x,x+6):
+        for v in (z,z+6):village.append(fill(u,v,u,v,-60,-56,"stripped_dark_oak_log"))
+    village += [fill(x+1,z,x+5,z,-57,-57,"white_terracotta"),setb(x+1,-58,z,"yellow_stained_glass"),setb(x+5,-58,z,"yellow_stained_glass"),setb(x+1,-58,z+1,"ochre_froglight"),setb(x+5,-58,z+1,"ochre_froglight")]
+    for k in range(4):
+        lo=x-1+k;hi=x+7-k;y=-55+k
+        for u,facing in ((lo,"west"),(hi,"east")):
+            village.append(fill(u,z-1,u,z+7,y,y,f"dark_oak_stairs[facing={facing}]"))
+            village.append(fill(u,z-1,u,z+7,y+1,y+1,"snow_block"))
+    village += [fill(x+3,z-1,x+3,z+7,-51,-51,"dark_oak_slab[type=bottom]"),setb(x+3,-58,z-1,"spruce_leaves[persistent=true]"),setb(x+2,-58,z-1,"spruce_leaves[persistent=true]"),setb(x+4,-58,z-1,"spruce_leaves[persistent=true]"),setb(x+3,-57,z-1,"red_wool")]
+    for j in range(7):
+        village.append(setb(x+j,-55,z-1,["ochre_froglight","red_wool","lime_wool","pearlescent_froglight"][j%4]))
+    for u in (x+1,x+5):
+        village += [setb(u,-60,z-1,"spruce_fence"),setb(u,-59,z-1,"lantern")]
+# Street lamps and festive light strings, high enough for players to pass below.
+for x,z in [(100,85),(110,85),(100,95),(110,95),(85,100),(85,110),(125,100),(125,110),(100,120),(110,120)]:
+    village += [fill(x,z,x,z,-60,-56,"spruce_fence"),setb(x,-55,z,"lantern"),setb(x,-57,z,"red_wool")]
+for z in [85,95,120]:
+    for x in range(101,110):
+        village.append(setb(x,-55,z,"iron_chain[axis=x]" if x%2 else ["ochre_froglight","verdant_froglight","pearlescent_froglight"][(x//2)%3]))
+# Wrapped gift piles, festive planters and benches around the town square.
+for i,(x,z) in enumerate([(92,101),(93,103),(93,107),(95,109),(99,109),(99,101),(110,99),(111,110)]):
+    village += [setb(x,-60,z,["red_wool","green_wool","blue_wool","yellow_wool"][i%4]),setb(x,-59,z,"white_carpet")]
+for x,z in [(87,96),(123,96),(87,118),(123,118)]:
+    village += [setb(x,-60,z,"spruce_stairs[facing=north]"),setb(x+1,-60,z,"spruce_stairs[facing=north]"),setb(x-1,-60,z,"spruce_trapdoor[half=bottom,open=true,facing=east]"),setb(x+2,-60,z,"spruce_trapdoor[half=bottom,open=true,facing=west]")]
+for x,z in [(82,99),(128,99),(82,109),(128,109),(99,82),(111,128)]:
+    village += [setb(x,-60,z,"barrel"),fill(x,z,x,z,-59,-56,"spruce_leaves[persistent=true]"),setb(x,-55,z,"ochre_froglight")]
+# Snowy square paving, no obstruction in the four gate corridors.
+for x,z in [(100,100),(110,100),(100,110),(110,110),(104,96),(106,114),(96,104),(114,106)]:
+    village.append(setb(x,-61,z,"ochre_froglight"))
+put("winter/village_v23",village)
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/village_v23"))
+# 36 new hazards supplement the existing 54. Keep permanent escape backbone,
+# and leave two-block side bypasses where practical.
+obstacle_cells=[c for c in eligible[132:] if c not in trap_cells][:36]
+assert len(obstacle_cells)==36
+extra_install=[];extra_tick=[];extra_reset=[]
+for i,c in enumerate(obstacle_cells):
+    x,z=center(c); sc=f"#hazard{i}"
+    area=f"x={x-1},y=-60,z={z-1},dx=2,dy=2,dz=2"
+    extra_install += [f"scoreboard players set {sc} glade 0"]
+    extra_reset += [f"scoreboard players set {sc} glade 0"]
+    kind=i%4
+    if kind==0:
+        # Stepped two-block-high hurdle across part of the cell, open side lane.
+        extra_install += [fill(x-2,z-1,x+1,z-1,-60,-60,"polished_blackstone_bricks"),fill(x-1,z,x,z,-60,-59,"polished_blackstone_bricks"),fill(x-2,z+1,x+1,z+1,-60,-60,"polished_blackstone_bricks")]
+        continue
+    if kind==1:
+        # Telegraph with copper floor, then raise pointed dripstone and deal damage.
+        extra_install += [fill(x-1,z-1,x+1,z+1,-61,-61,"cut_copper")]
+        on=[setb(x+u,-60,z+v,"pointed_dripstone[vertical_direction=up,thickness=tip]") for u,v in [(-1,-1),(1,-1),(0,0),(-1,1),(1,1)]]
+        on += [f"execute as @a[tag=glade_runner,{area}] run damage @s 5 minecraft:generic"]
+        off=[fill(x-1,z-1,x+1,z+1,-60,-60,"air")]
+    elif kind==2:
+        extra_install += [fill(x-1,z-1,x+1,z+1,-61,-61,"cracked_deepslate_tiles")]
+        on=[fill(x-1,z-1,x+1,z+1,-62,-61,"air"),f"execute as @a[tag=glade_runner,{area}] run damage @s 4 minecraft:fall"]
+        off=[fill(x-1,z-1,x+1,z+1,-62,-62,"cobbled_deepslate"),fill(x-1,z-1,x+1,z+1,-61,-61,"cracked_deepslate_tiles")]
+    else:
+        extra_install += [fill(x-1,z-1,x+1,z+1,-61,-61,"orange_terracotta")]
+        on=[fill(x-1,z,x+1,z,-60,-60,"magma_block")]
+        off=[fill(x-1,z,x+1,z,-60,-60,"air")]
+    put(f"hazards/on_{i}",on)
+    put(f"hazards/off_{i}",off)
+    extra_tick += [f"execute if score {sc} glade matches 1.. run scoreboard players remove {sc} glade 1",f"execute if score {sc} glade matches 0 if entity @a[tag=glade_runner,{area}] run function glade:hazards/warn_{i}",f"execute if score {sc} glade matches 160 run function glade:hazards/on_{i}",f"execute if score {sc} glade matches 100 unless entity @a[{area}] run function glade:hazards/off_{i}",f"execute if score {sc} glade matches 100 if entity @a[{area}] run scoreboard players set {sc} glade 101"]
+    put(f"hazards/warn_{i}",[f"scoreboard players set {sc} glade 180",f"execute positioned {x} -60 {z} run playsound minecraft:block.note_block.bass block @a[distance=..12] ~ ~ ~ 1 .6",f"particle minecraft:crit {x+.5} -59.8 {z+.5} .8 .1 .8 0 20 force"])
+    extra_reset += [call(f"hazards/off_{i}")]
+put("hazards/install",extra_install)
+put("hazards/tick",extra_tick)
+put("hazards/reset",extra_reset)
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("hazards/install"))
+put("round/tick",get("round/tick").strip()+"\n"+call("hazards/tick"))
+put("round/init",get("round/init").strip()+"\n"+call("hazards/reset"))
+# Keep the trial boundary shutters independent from optional rotating gates.
+# Ground support must never produce commands below the minimum build height.
+put("winter/terrain","\n".join(line for line in get("winter/terrain").splitlines() if not re.search(r" -8[0-9] ",line)))
 
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
