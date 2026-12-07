@@ -342,12 +342,12 @@ put("winter/farm_reset",["scoreboard players set #farm glade 0",fill(110,111,117
 put("round/tick",get("round/tick").strip()+"\n"+call("winter/farm_tick"))
 
 # Winter encounters, playable prototypes using existing hunter and vanilla AI.
-waterbuild=[fill(97,25,113,41,-60,-56,"water"),fill(96,24,114,42,-61,-61,"prismarine_bricks")]
-for x,z in [(97,27),(100,29),(103,31),(106,33),(109,35),(112,38)]:
+waterbuild=[fill(99,27,111,39,-60,-56,"water"),fill(97,25,113,41,-61,-61,"prismarine_bricks")]
+for x,z in [(99,27),(101,29),(103,31),(105,33),(108,35),(110,38)]:
     waterbuild += [fill(x,z,x+1,z+1,-55,-55,"packed_ice")]
-for x,z,X,Z in [(96,24,114,24),(96,42,114,42),(96,25,96,41),(114,25,114,41)]:
+for x,z,X,Z in [(98,26,112,26),(98,40,112,40),(98,27,98,39),(112,27,112,39)]:
     waterbuild += [fill(x,z,X,Z,-60,-56,"prismarine_bricks")]
-for x,z in [(98,25),(112,41),(97,32),(113,34)]:
+for x,z in [(98,26),(112,40),(98,32),(112,34)]:
     waterbuild += [fill(x,z,x,z,-60,-55,"prismarine_bricks"),setb(x,-54,z,"sea_lantern")]
 put("winter/cistern",waterbuild)
 put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/cistern"))
@@ -505,9 +505,9 @@ put("winter/angel_clear",get("winter/angel_clear").strip()+"\n"+'\n'.join([
 ]))
 # Water access steps over the retaining wall; no changes to maze backbone.
 access=[]
-for x,z in [(96,32),(114,32)]:
+for x,z in [(98,32),(112,32)]:
     for n in range(5):
-        xx=x-5+n if x==96 else x+5-n
+        xx=x-2+n//2 if x==98 else x+2-n//2
         access.append(fill(xx,z,xx,z+1,-60,-60+n,"prismarine_bricks"))
     access.append(fill(x,z,x,z+1,-55,-55,"prismarine_bricks"))
 put("winter/cistern",get("winter/cistern").strip()+"\n"+"\n".join(access))
@@ -685,6 +685,55 @@ put("help",[
     "tellraw @s "+msg("Host: /function glade:winter/register then /function glade:winter/arm. Ring central bell to begin.","green"),
     "tellraw @s "+msg("Awareness: /function glade:winter/tracker_on or tracker_off.","yellow")
 ])
+
+# Integration pass: preserve paths, repair phase transitions and finish the winter scenery.
+# The original round bounds were too short for the Angel's flight and roof parkour.
+put("round/tick",get("round/tick").replace("x=0,y=-63,z=0,dx=218,dy=20,dz=210","x=0,y=-63,z=0,dx=218,dy=44,dz=210").strip())
+# Avoid pushing water/air creatures into an invalid solid block from the generic ground-mob guard.
+put("round/tick",get("round/tick").replace("tp @e[tag=glade_mob,x=79","tp @e[tag=glade_mob,tag=!glade_angel,tag=!glade_aquatic,x=79").strip())
+# Stop stateful encounters at dawn, win, stop and reset, independent of native mob counts.
+for name in ["round/dawn","stop","round/win"]:
+    put(name,get(name).strip()+"\n"+call("winter/angel_clear"))
+# Clear marked equipment every tick when no angel exists, including late reconnects and pickups.
+put("winter/angel_tick",get("winter/angel_tick").strip()+"\n"+'\n'.join([
+    'execute unless score #angel glade matches 2 run clear @a minecraft:bow[minecraft:custom_data~{glade_angel_gear:1b}]',
+    'execute unless score #angel glade matches 2 run clear @a minecraft:arrow[minecraft:custom_data~{glade_angel_gear:1b}]',
+    'execute unless score #angel glade matches 2 run kill @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{glade_angel_gear:1b}}}}]'
+]))
+# The spawn must be survivable through every event phase, including players outside the initial runner tag.
+# Use a stable clear point outside the gates for ground mobs and keep the village roofline protected.
+put("winter/protect",get("winter/protect").strip()+"\n"+'\n'.join([
+    'tp @e[tag=glade_mob,tag=!glade_angel,tag=!glade_aquatic,x=79,y=-64,z=79,dx=52,dy=100,dz=52] 105.5 -60 75.5',
+    'execute as @e[tag=glade_aquatic] at @s unless entity @s[x=99,y=-60,z=27,dx=12,dy=4,dz=12] run tp @s 105.5 -58 32.5'
+]))
+# Fix unsupported modern tellraw/custom name conventions by omitting redundant summon names.
+for name in ["winter/encounters","winter/angel_spawn"]:
+    put(name,re.sub(r',CustomName:\{text:"[^"]+"\}',"",get(name)).strip())
+# Add Christmas stalls, snowmen, candy canes and wreath-like trim while leaving all gates clear.
+decor=[]
+for x,z in [(84,101),(125,101),(102,113)]:
+    decor += [fill(x,z,x+3,z+2,-61,-61,"spruce_planks"),fill(x,z,x,z,-60,-57,"spruce_fence"),fill(x+3,z,x+3,z,-60,-57,"spruce_fence"),fill(x,z+2,x,z+2,-60,-57,"spruce_fence"),fill(x+3,z+2,x+3,z+2,-60,-57,"spruce_fence"),fill(x,z,x+3,z+2,-56,-56,"red_wool"),fill(x+1,z,x+2,z+2,-56,-56,"white_wool"),setb(x+1,-60,z+1,"barrel"),setb(x+2,-57,z+1,"lantern[hanging=true]")]
+for x,z in [(88,110),(122,110),(101,89)]:
+    decor += [setb(x,-60,z,"snow_block"),setb(x,-59,z,"snow_block"),setb(x,-58,z,"carved_pumpkin[facing=south]")]
+for x,z in [(101,99),(109,99),(101,111),(109,111)]:
+    for n in range(4):decor.append(setb(x,-60+n,z,"red_wool" if n%2==0 else "white_wool"))
+    decor.append(setb(x+1,-57,z,"red_wool"))
+for x,z in [(81,81),(89,81),(113,81),(121,81),(81,91),(121,91),(81,113),(121,113),(89,123),(113,123)]:
+    decor += [setb(x+2,-57,z,"spruce_leaves[persistent=true]"),setb(x+3,-57,z,"red_wool"),setb(x+4,-57,z,"spruce_leaves[persistent=true]")]
+# Horror district accents only at theme centers, no changes to ordinary corridor connectivity.
+for r in themes[1:]:
+    x,z,X,Z=bounds(r)
+    decor += [setb(x+2,-61,z+2,"red_nether_bricks"),setb(x+3,-61,z+2,"redstone_block"),setb(x+2,-60,z+3,"red_wool"),setb(x+3,-60,z+3,"green_wool"),setb(X-2,-60,Z-2,"skeleton_skull")]
+put("winter/decor",decor)
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/decor"))
+# Default to the owner-controlled sequence rather than bypassing the bell.
+put("round/start",["execute as @s[tag=glade_host] run function glade:winter/arm","execute unless entity @s[tag=glade_host] run tellraw @s "+msg("Register the host before arming the bell.","yellow")])
+# Basic generation assertions verify the geometry and custom creature files are included.
+assert len(gl)==81 and len(gates)==4
+for n in ["krampus","lurker","angel"]:
+    assert (assets/f"geckolib/models/entity/{n}.geo.json").exists()
+    assert (assets/f"geckolib/animations/entity/{n}.animation.json").exists()
+    assert (assets/f"textures/entity/{n}.png").exists()
 
 # Static checks.
 for f in root.rglob("*.mcfunction"):
