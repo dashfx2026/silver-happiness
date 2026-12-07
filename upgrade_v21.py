@@ -2118,6 +2118,85 @@ for i,((cx,cz),cmds) in enumerate(batches):
         put(n,lines)
 assert not extra_by_chunk,extra_by_chunk.keys()
 
+
+# v2.6.2 stage 1: connected perimeter maze on a coarse, irregular grid.
+# Every cell is reachable. Large sites remain open chambers; only selected
+# edges are closed, without enclosing or obstructing the existing set pieces.
+rr62=random.Random(262)
+# 7-block pitch, 6-block clear corridors, six rows around core.
+rc={(a,b) for a in range(-6,36) for b in range(-6,36) if not (0<=a<30 and 0<=b<30)}
+def adj62(c):
+    a,b=c
+    return [n for n in [(a-1,b),(a+1,b),(a,b-1),(a,b+1)] if n in rc]
+seen62={min(rc)};stack62=[min(rc)];open62=set()
+while stack62:
+    c=stack62[-1];opts=sorted(n for n in adj62(c) if n not in seen62)
+    if not opts:stack62.pop();continue
+    n=rr62.choice(opts);seen62.add(n);stack62.append(n);open62.add(edge(c,n))
+assert seen62==rc
+all62={edge(c,n) for c in rc for n in adj62(c)}
+extra62=sorted(all62-open62);rr62.shuffle(extra62)
+open62.update(extra62[:len(extra62)//5])
+pal62={
+"ice":(["packed_ice","snow_block","polished_diorite","blue_ice"],["stone_bricks","packed_ice","polished_diorite","spruce_planks"]),
+"temple":(["cut_sandstone","smooth_sandstone","terracotta","sandstone"],["sandstone","cut_sandstone","chiseled_sandstone","smooth_sandstone"]),
+"chasm":(["polished_deepslate","cobbled_deepslate","tuff_bricks","gravel"],["deepslate_bricks","cracked_deepslate_bricks","tuff_bricks","polished_deepslate"]),
+"lava":(["polished_blackstone_bricks","basalt","blackstone","cracked_polished_blackstone_bricks"],["blackstone","polished_blackstone_bricks","basalt","cracked_polished_blackstone_bricks"]),
+"bone":(["soul_soil","cobbled_deepslate","coarse_dirt","polished_blackstone"],["deepslate_bricks","bone_block","polished_blackstone_bricks","cracked_deepslate_bricks"]),
+"sculk":(["deepslate_tiles","sculk","warped_planks","polished_deepslate"],["deepslate_tiles","sculk","warped_planks","cracked_deepslate_tiles"]),
+"camp":(["moss_block","rooted_dirt","mossy_cobblestone","coarse_dirt"],["mossy_stone_bricks","cobblestone","mossy_cobblestone","spruce_log"])}
+def biome62(x,z):return min(sites,key=lambda p:(p[1]-x)**2+(p[2]-z)**2)[3]
+def site62(x,z,X,Z):
+    return any(x<=u+12 and X>=u-12 and z<=v+12 and Z>=v-12 for _,u,v,_ in sites)
+def escape62(x,z,X,Z):return X>=210 and z<=109 and Z>=101
+# Discard v2.6.1 isolated crosswalls by clearing only the non-site perimeter
+# volume before rebuilding. Site interiors, core and exit path stay untouched.
+new62=[]
+for a,b in sorted(rc):
+    x,z=a*7,b*7;X,Z=x+6,z+6
+    # Never touch the actual external boundary or the core.
+    x,z=max(x,-41),max(z,-41);X,Z=min(X,251),min(Z,251)
+    if x>X or z>Z or site62(x,z,X,Z) or escape62(x,z,X,Z):continue
+    new62 += [fill(x,z,X,Z,-60,-44,"air")]
+    floors,walls=pal62[biome62(x,z)]
+    for u in range(x,X+1,2):
+        for v in range(z,Z+1,2):
+            new62.append(fill(u,v,min(u+1,X),min(v+1,Z),-61,-61,rr62.choice(floors)))
+    new62.append(setb((x+X)//2,-61,(z+Z)//2,"ochre_froglight"))
+# Full-height connected walls with weathered cap, base trim and no overhead
+# arches. Merge nearby cells into the existing environmental chambers.
+for c,n in sorted(all62-open62):
+    a,b=c;u,v=n
+    if a!=u:x,z,X,Z=max(a,u)*7,b*7,max(a,u)*7,b*7+7
+    else:x,z,X,Z=a*7,max(b,v)*7,a*7+7,max(b,v)*7
+    if site62(x,z,X,Z) or escape62(x,z,X,Z):continue
+    # Avoid any continuous perimeter bypass by connecting crosswalls to
+    # the existing core or exterior wall where the coarse grid meets it.
+    floors,walls=pal62[biome62(x,z)]
+    new62 += [fill(x,z,X,Z,-60,-49,walls[0]),fill(x,z,X,Z,-60,-59,walls[1]),fill(x,z,X,Z,-50,-49,walls[2])]
+    for u in range(x,X+1,2):
+        for v in range(z,Z+1,2):
+            new62.append(setb(u,-55,v,rr62.choice(walls)))
+# Seal old unnecessary continuous-open promenades with staggered baffles.
+# Keep the established core entrances and the new graph reachable.
+# Chunk-local insertion preserves the verified setup sequence.
+extra62groups=collections.defaultdict(list)
+for cmd in new62:
+    q=cmd.split()
+    if q[0]=="fill":
+        x,y,z,X,Y,Z=map(int,q[1:7]);mat=" ".join(q[7:])
+        for cx in range(x//16,X//16+1):
+            for cz in range(z//16,Z//16+1):
+                extra62groups[(cx,cz)].append(fill(max(x,cx*16),max(z,cz*16),min(X,cx*16+15),min(Z,cz*16+15),y,Y,mat))
+    else:
+        x,y,z=map(int,q[1:4]);extra62groups[(x//16,z//16)].append(cmd)
+for i,((cx,cz),cmds) in enumerate(batches):
+    n=f"build/ring_{i}";lines=get(n).splitlines()
+    if (cx,cz) in extra62groups:
+        k=next(k for k,l in enumerate(lines) if l.startswith("forceload remove "))
+        lines[k:k]=extra62groups.pop((cx,cz));put(n,lines)
+assert not extra62groups,extra62groups.keys()
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -2134,7 +2213,7 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.6.1-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.6.2-alpha"))
 
 
 # v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
