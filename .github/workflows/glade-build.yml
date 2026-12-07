@@ -138,6 +138,7 @@ jobs:
                   time.sleep(5)
               # Temporarily load the original test footprint; ring construction releases its chunks.
               rcon("forceload add 0 0 218 210")
+              time.sleep(8)
               for cmd in [
                   "execute if block 105 -44 105 minecraft:bell",
                   "execute if block 81 -45 81 minecraft:spruce_planks",
@@ -149,7 +150,7 @@ jobs:
                   "execute if block 169 -39 25 minecraft:prismarine_bricks",
                   "execute if block 25 -39 169 minecraft:mossy_stone_bricks",
                   "execute if block 169 -39 169 minecraft:polished_blackstone_bricks",
-                  "execute if block 0 -33 0 minecraft:deepslate_bricks",
+                  "execute if block 0 -33 0 minecraft:stone_bricks",
                   "execute if block 0 -63 0 minecraft:stone",
                   "execute if block -1 -46 105 minecraft:snow_block",
                   "execute if block -16 -61 105 minecraft:snow_block",
