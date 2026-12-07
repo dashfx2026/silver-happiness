@@ -2637,6 +2637,19 @@ for t in [10,30,50,1790]:
         celebrate63.append(f"execute if score #g63_clock glade matches {t} run particle minecraft:firework {x} -31 {z} 2 3 2 .15 80 force @a[tag=g63_roster]")
 put("finale/tick",get("finale/tick").strip()+"\n"+"\n".join(celebrate63))
 
+
+# v2.6.3 construction diagnostics: stage and completed chunk batch number.
+# Keep telemetry lightweight and visible to headless CI or a server operator.
+for prefix,stage in [("v21_",1),("ring_",2),("loot62_",3),("sanctuary62_",4),("castle63_",5),("mountain63_",6)]:
+    for file in (root/"build").glob(prefix+"*.mcfunction"):
+        if not file.stem[len(prefix):].isdigit():continue
+        n=int(file.stem[len(prefix):])
+        lines=file.read_text().splitlines()
+        lines.insert(0,f"scoreboard players set #build_stage glade {stage}")
+        lines.insert(1,f"scoreboard players set #build_batch glade {n}")
+        file.write_text("\n".join(lines)+"\n")
+put("build/ring_finish",get("build/ring_finish").strip()+"\nscoreboard players set #build_stage glade 7")
+
 # Expand native aquatic AI bounds and preserve vertical confinement.
 p=java/"Hunter.java";j=p.read_text()
 j=j.replace("candidate.getX()<97 || candidate.getX()>114 || candidate.getZ()<25 || candidate.getZ()>42",f"candidate.getX()<{ax} || candidate.getX()>{bx+1} || candidate.getZ()<{az} || candidate.getZ()>{bz+1}")
