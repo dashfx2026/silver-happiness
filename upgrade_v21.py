@@ -41,7 +41,7 @@ for r in themes: opened|=inside_edges(r)
 all_outer={edge(a,b) for a in outer for b in neighbors(a) if b in outer}
 extra=sorted(all_outer-opened); rng.shuffle(extra)
 opened.update(extra[:100])
-shifts=extra[100:124]
+shifts=extra[100:148]
 opened|=inside_edges(gl)
 gates=[edge((17,13),(17,12)),edge((17,21),(17,22)),edge((13,17),(12,17)),edge((21,17),(22,17))]
 opened.update(gates)
@@ -280,7 +280,7 @@ put("upgrade_inner",["tellraw @s "+msg("v2.1 requires a fresh Superflat world. U
 put("round/start",["execute if score #ready glade matches 1 in minecraft:overworld run function glade:round/init","execute unless score #ready glade matches 1 run tellraw @s "+msg("Build the maze first: /function glade:setup","red")])
 put("help",["tellraw @s "+msg("THE GLADE v2.1: setup, start, stop, join, status, reset, test_mobs, test_clear, test_night.","gold"),"tellraw @s "+msg("Four relays. 54 traps: cracked stone pitfalls, copper arrow traps, orange blast tiles. Each refuge lasts 120 seconds total.","yellow")])
 # Native creature balance, target-only health bars and non-refreshing darkness.
-p=java/"Glade.java";s=p.read_text().replace("42,.30,7,30,.1","46,.225,7,30,.15").replace("24,.37,4,38,.1","26,.30,3,38,.05").replace("64,.23,10,22,.6","80,.14,13,22,.75");p.write_text(s)
+p=java/"Glade.java";s=p.read_text().replace("42,.30,7,30,.1","46,.225,7,30,.15").replace("24,.37,4,38,.1","26,.30,3,38,.05").replace("64,.23,10,22,.6","80,.20,13,22,.75");p.write_text(s)
 p=java/"Hunter.java";s=p.read_text().replace("import net.minecraft.server.level.ServerLevel;","""import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerBossEvent;
@@ -422,7 +422,7 @@ put("round/start","\n".join(call(f"winter/reveal_{i}") for i in range(4))+"\n"+g
 # Native winter creature registrations and original articulated Krampus geometry.
 p=java/"Glade.java"
 j=p.read_text().replace(' private static DeferredHolder',' public static final DeferredHolder<EntityType<?>,EntityType<Hunter>> KRAMPUS = register("krampus",1.15f,3.1f);\n private static DeferredHolder',1)
-j=j.replace('  e.put(HOLLOW.get(),','  e.put(KRAMPUS.get(),Hunter.stats(65,.19,10,32,.45).build());\n  e.put(HOLLOW.get(),')
+j=j.replace('  e.put(HOLLOW.get(),','  e.put(KRAMPUS.get(),Hunter.stats(65,.25,10,32,.45).build());\n  e.put(HOLLOW.get(),')
 p.write_text(j)
 p=java/"Client.java"
 p.write_text(p.read_text().replace('  e.registerEntityRenderer(Glade.HOLLOW.get(),','  e.registerEntityRenderer(Glade.KRAMPUS.get(),c->new GeoEntityRenderer<>(c,Glade.KRAMPUS.get()));\n  e.registerEntityRenderer(Glade.HOLLOW.get(),'))
@@ -879,6 +879,84 @@ put("round/tick",get("round/tick").replace("#trial glade matches 1","#trial glad
 for p in root.glob("build/v21_*.mcfunction"):
     p.write_text("\n".join(line for line in p.read_text().splitlines() if not (line.startswith("fill ") and line.endswith(" red_mushroom_block")))+"\n")
 
+
+# v2.3 production stage 1: cumulative occupancy, recovery and gate rotation.
+for i,r in enumerate(shelters):
+    x,z,X,Z=bounds(r); cx,cz=(x+X)//2,(z+Z)//2
+    sel=f"x={x},y=-62,z={z},dx={X-x},dy=16,dz={Z-z}"
+    sc=f"#rest{i}";bar=f"glade:rest{i}"
+    name=f"SAFE AREA {i+1}"
+    t=get("rest/tick").replace(f"execute if score {sc} glade matches 1.. run scoreboard players remove {sc} glade 1",f"execute if score {sc} glade matches 1.. if entity @a[tag=glade_runner,{sel}] run scoreboard players remove {sc} glade 1")
+    t=t.replace(names[i],name)
+    t=t.replace(f"execute if score {sc} glade matches 600 run",f"execute if score {sc} glade matches 600 if entity @a[tag=glade_runner,{sel}] run")
+    t=t.replace(f"execute if score {sc} glade matches 200 run",f"execute if score {sc} glade matches 200 if entity @a[tag=glade_runner,{sel}] run")
+    # Warning sounds must occur once per timer value, not every tick while empty.
+    t=t.replace(f"execute if score {sc} glade matches 600 if entity @a[tag=glade_runner,{sel}] run",f"execute if score {sc} glade matches 600 if entity @a[tag=glade_runner,{sel}] run")
+    t+="\n"+f"execute if score {sc} glade matches 1.. run effect give @a[tag=glade_runner,{sel}] regeneration 2 1 true"
+    t+="\n"+f"execute if score {sc} glade matches 1.. run effect give @a[tag=glade_runner,{sel}] saturation 1 0 true"
+    put("rest/tick",t.strip())
+    put(f"rest/start_{i}",[f"scoreboard players set {sc} glade 2400",f"tellraw @a[tag=glade_runner,{sel}] "+msg(f"{name}: 2 minutes of occupied time. The timer pauses when empty.","aqua")])
+    # One-time supplies, not infinite replenishment when players enter.
+    supply=setb(x+2,-60,z+2,'barrel{Items:[{Slot:0b,id:"minecraft:bread",count:12},{Slot:1b,id:"minecraft:cooked_beef",count:6},{Slot:2b,id:"minecraft:torch",count:12}]}')
+    furniture=[supply,setb(X-2,-60,Z-2,'barrel{Items:[{Slot:0b,id:"minecraft:arrow",count:16},{Slot:1b,id:"minecraft:shield",count:1}]}'),setb(x+3,-60,z+2,"crafting_table"),setb(X-3,-60,Z-2,"furnace"),setb(cx,-61,cz,"sea_lantern")]
+    for u,v in [(x+3,z+3),(X-3,z+3),(x+3,Z-3),(X-3,Z-3)]:
+        furniture += [setb(u,-61,v,"sea_lantern"),setb(u,-56,v,"lantern[hanging=true]")]
+    put("winter/sanctuary_decor",get("winter/sanctuary_decor").strip()+"\n"+"\n".join(furniture))
+    put("rest/install",get("rest/install").replace(f"SHELTER {i+1} — remaining",name+" | 2:00").strip())
+# During the hunt, choose two of four gates without replacement, opening the new pair
+# before requesting closure of the other two. The permanent DFS backbone remains open.
+import itertools
+pairs=list(itertools.combinations(range(4),2))
+for i,pair in enumerate(pairs):
+    lines=[call(f"gates/open_{k}") for k in pair]
+    for k in range(4):
+        if k not in pair:
+            x,z,X,Z=arch(wall(gates[k]))
+            guard=f"x={x-1},y=-60,z={z-1},dx={X-x+2},dy=4,dz={Z-z+2}"
+            lines += [f"execute unless entity @a[{guard}] unless entity @e[tag=glade_mob,{guard}] run function glade:gates/close_{k}"]
+    put(f"gates/pair_{i}",lines)
+put("gates/rotate",["scoreboard players set #gate_clock glade 0","execute store result score #gate_pair glade run random value 0..5"]+[f"execute if score #gate_pair glade matches {i} run function glade:gates/pair_{i}" for i in range(6)])
+put("gates/rotation_tick",["scoreboard players add #gate_clock glade 1","execute if score #gate_clock glade matches 900.. run function glade:gates/rotate"])
+put("round/init",get("round/init").strip()+"\n"+call("gates/rotate"))
+put("round/tick",get("round/tick").strip()+"\n"+call("gates/rotation_tick"))
+# Keep two open even in the pre-event village. Bell remains the hunt trigger.
+put("gates/close",[call("gates/open_0"),call("gates/open_2"),call("gates/close_1"),call("gates/close_3")])
+# Close district boundary openings on entry, after checking threshold for occupants.
+trialdoors=[e for e in opened if (e[0] in trial)!=(e[1] in trial)]
+assert trialdoors
+door_open=[];door_lock=[]
+for e in trialdoors:
+    x,z,X,Z=arch(wall(e))
+    door_open.append(fill(x,z,X,Z,-60,-49,"air"))
+    door_lock.append(fill(x,z,X,Z,-60,-49,"iron_bars"))
+put("winter/trial_open",door_open+["scoreboard players set #trial_lock glade 0"])
+put("winter/trial_lock",door_lock+["scoreboard players set #trial_lock glade 1","title @a[tag=glade_runner] title "+msg("AQUATIC TRIAL","aqua"),"tellraw @a[tag=glade_runner] "+msg("The exits are sealed. Land on the four marked checkpoints in order. Complete the trial to reopen the gates.","yellow")])
+district=f"x={tx},y=-73,z={tz},dx={TX-tx},dy=24,dz={TZ-tz}"
+put("winter/trial_tick",[
+    f"execute if score #trial_lock glade matches 0 if score #trial glade matches 0 if entity @a[tag=glade_runner,{district}] run function glade:winter/trial_lock",
+    *get("winter/trial_tick").splitlines(),
+    f"execute if score #trial_lock glade matches 1 unless entity @a[tag=glade_runner,{district}] run function glade:winter/trial_abort"
+])
+put("winter/trial_abort",["scoreboard players set #trial glade 0",call("winter/trial_open")])
+put("winter/trial_step_3",get("winter/trial_step_3").strip()+"\n"+call("winter/trial_open"))
+for name in ["round/init","stop","round/dawn"]:
+    put(name,get(name).strip()+"\n"+call("winter/trial_open"))
+# Blend the raised foundation into nearby terrain with a broad snowy terrace.
+# The maze is now terrain-supported rather than a detached elevated platform.
+terrain=[]
+for x in range(-16,M+25,16):
+    for z in range(-16,M+17,16):
+        X=min(x+15,M+24);Z=min(z+15,M+16)
+        if x<0 or z<0 or X>M or Z>M:
+            # Only build outside the maze footprint to preserve the underground trial.
+            if X<0 or Z<0 or x>M or z>M:
+                terrain += [fill(x,z,X,Z,-79,-62,"stone"),fill(x,z,X,Z,-61,-61,"snow_block")]
+# Four broad stepped access ramps from the terrace to surrounding superflat ground.
+for i in range(16):
+    terrain += [fill(C-3,-17-i,C+3,-17-i,-78,-62-i,"stone") if i<16 else "",setb(C,-61-i,-17-i,"snow_block")]
+put("winter/terrain",[line for line in terrain if line])
+put("build/v21_finish_inner",get("build/v21_finish_inner").replace(call("winter/foundation"),call("winter/terrain")+"\n"+call("winter/foundation")).strip())
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -895,11 +973,11 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.2.1-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.3.0-alpha"))
 
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
         assert (root/(ref+".mcfunction")).exists(),(f,ref)
-assert len(trap_cells)==54 and len(shifts)==24 and len(shelters)==4
-print(f"Generated {M+1} x {M+1} maze, {len(outer)} connected exterior cells, {len(build)} construction commands, 54 traps, 24 shutters, 4 temporary shelters.")
+assert len(trap_cells)==54 and len(shifts)==48 and len(shelters)==4
+print(f"Generated {M+1} x {M+1} maze, {len(outer)} connected exterior cells, {len(build)} construction commands, 54 traps, 48 shutters, 4 temporary shelters.")
