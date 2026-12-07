@@ -408,6 +408,63 @@ for name in ["stop","round/win","round/init"]:
 # Ensure the facade clears before direct host start as well.
 put("round/start","\n".join(call(f"winter/reveal_{i}") for i in range(4))+"\n"+get("round/start").strip())
 
+# Native winter creature registrations and original articulated Krampus geometry.
+p=java/"Glade.java"
+j=p.read_text().replace(' private static DeferredHolder',' public static final DeferredHolder<EntityType<?>,EntityType<Hunter>> KRAMPUS = register("krampus",1.15f,3.1f);\n private static DeferredHolder',1)
+j=j.replace('  e.put(HOLLOW.get(),','  e.put(KRAMPUS.get(),Hunter.stats(65,.19,10,32,.45).build());\n  e.put(HOLLOW.get(),')
+p.write_text(j)
+p=java/"Client.java"
+p.write_text(p.read_text().replace('  e.registerEntityRenderer(Glade.HOLLOW.get(),','  e.registerEntityRenderer(Glade.KRAMPUS.get(),c->new GeoEntityRenderer<>(c,Glade.KRAMPUS.get()));\n  e.registerEntityRenderer(Glade.HOLLOW.get(),'))
+assets=Path("src/main/resources/assets/glade")
+geo={"format_version":"1.12.0","minecraft:geometry":[{"description":{"identifier":"geometry.krampus","texture_width":64,"texture_height":64,"visible_bounds_width":4,"visible_bounds_height":5,"visible_bounds_offset":[0,1.5,0]},"bones":[]}]}
+bones=geo["minecraft:geometry"][0]["bones"]
+def bone(name,pivot,parent=None,cubes=()):
+    b={"name":name,"pivot":pivot,"cubes":[{"origin":o,"size":sz,"uv":uv} for o,sz,uv in cubes]}
+    if parent:b["parent"]=parent
+    bones.append(b)
+bone("root",[0,0,0])
+bone("body",[0,19,0],"root",[([-7,19,-5],[14,17,10],[0,0]),([-8,29,-6],[16,7,12],[0,0]),([-6,17,3],[12,17,4],[0,32])])
+bone("head",[0,35,0],"body",[([-5,35,-5],[10,10,10],[0,0]),([-4,34,-8],[8,4,5],[32,0]),([-5,41,-6],[2,2,2],[40,32]),([3,41,-6],[2,2,2],[40,32]),([-7,43,-2],[3,6,3],[32,16]),([-9,48,-1],[3,4,3],[32,16]),([4,43,-2],[3,6,3],[32,16]),([6,48,-1],[3,4,3],[32,16]),([-2,31,-8],[4,5,2],[48,32])])
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*9
+    bone(side+"_arm",[x,32,0],"body",[([x-2,15,-3],[4,18,6],[0,32]),([x-3,10,-4],[6,7,6],[32,0]),([x-2,7,-4],[1,4,2],[32,16]),([x+1,7,-4],[1,4,2],[32,16])])
+    x=sign*4
+    bone(side+"_leg",[x,19,0],"root",[([x-3,6,-3],[6,13,6],[0,32]),([x-2,2,0],[4,5,4],[0,32]),([x-3,0,-5],[6,3,8],[32,16])])
+bone("chain",[0,29,-6],"body",[([-6,25,-7],[2,6,1],[48,32]),([-3,22,-7],[2,5,1],[48,32]),([0,21,-7],[2,4,1],[48,32]),([3,24,-7],[2,5,1],[48,32]),([5,28,-7],[2,5,1],[48,32])])
+(assets/"geckolib/models/entity/krampus.geo.json").write_text(json.dumps(geo))
+def rot(a,b,c):return {"rotation":[a,b,c]}
+an={"format_version":"1.8.0","animations":{
+"idle":{"loop":True,"animation_length":2,"bones":{"body":{"rotation":{"0.0":[0,0,-2],"1.0":[2,0,2],"2.0":[0,0,-2]}},"head":{"rotation":{"0.0":[0,-6,0],"1.0":[4,6,0],"2.0":[0,-6,0]}}}},
+"walk":{"loop":True,"animation_length":1.2,"bones":{n:{"rotation":{"0.0":[v,0,0],"0.6":[-v,0,0],"1.2":[v,0,0]}} for n,v in [("left_arm",22),("right_arm",-22),("left_leg",-30),("right_leg",30)]}},
+"attack":{"loop":False,"animation_length":0.8,"bones":{"right_arm":{"rotation":{"0.0":[0,0,0],"0.3":[-105,0,15],"0.5":[35,0,-15],"0.8":[0,0,0]}},"body":{"rotation":{"0.0":[0,0,0],"0.3":[-10,0,0],"0.5":[18,0,0],"0.8":[0,0,0]}}}}
+}}
+(assets/"geckolib/animations/entity/krampus.animation.json").write_text(json.dumps(an))
+# Generate an original pixel texture without external dependencies.
+import struct,zlib
+tr=random.Random(1225)
+pixels=[]
+for y in range(64):
+    row=bytearray()
+    for x in range(64):
+        base=(48,30,24) if y<32 else (34,23,21)
+        if x>=32 and y<32:base=(82,72,57)
+        if x>=40 and y>=32:base=(172,53,26) if x<48 else (107,112,107)
+        d=tr.randrange(-13,14)
+        row.extend([max(0,min(255,c+d)) for c in base]+[255])
+    pixels.append(b"\0"+bytes(row))
+def chunk(t,d):return struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d)&0xffffffff)
+(assets/"textures/entity/krampus.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",64,64,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(b"".join(pixels)))+chunk(b"IEND",b""))
+lang=assets/"lang/en_us.json"
+if lang.exists():
+    l=json.loads(lang.read_text());l["entity.glade.krampus"]="Krampus";lang.write_text(json.dumps(l))
+put("winter/encounters",get("winter/encounters").replace("summon glade:hollow","summon glade:krampus").strip())
+# Avoid running winter encounters before the arena exists.
+put("winter/tick",get("winter/tick").replace("function glade:winter/aquatic_tick","execute if score #ready glade matches 1 run function glade:winter/aquatic_tick").replace("function glade:winter/angel_tick","execute if score #ready glade matches 1 run function glade:winter/angel_tick").strip())
+# Prevent attacks by native hunters against anyone in the permanent village.
+p=java/"Hunter.java"
+j=p.read_text().replace("if (!hasLineOfSight(target)) return false;","if (!hasLineOfSight(target)) return false;\n  if (target.getX() >= 78 && target.getX() <= 132 && target.getZ() >= 78 && target.getZ() <= 132) return false;")
+p.write_text(j)
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
