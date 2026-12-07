@@ -343,7 +343,11 @@ jobs:
               assert "Try Again?" in (finale/"return.mcfunction").read_text()
               assert "tag=!g63_done" in rt and "unless entity" in rt
               assert len(list(pathlib.Path("src/main/resources/data/glade/advancement/finale").glob("cache_*.json")))==30
-              assert len(list(pathlib.Path("src/main/resources/data/glade/advancement/finale").glob("kill_*.json")))==6
+              assert (finale/"objectives.mcfunction").read_text().count("minecraft.killed:glade.")==6
+              for i in range(6):
+                  check(f"execute if score #g63_active glade matches 0")
+                  result=rcon(f"scoreboard players set ci_kill_test g63_bk{i} 0")
+                  assert "Unknown scoreboard objective" not in result,result
               if errors: raise RuntimeError("Function errors during setup: "+repr(errors))
               print("WORLD SMOKE PASS: maze setup completed and all six registered hunters spawned; terrain, empty safe timer and gate transitions verified")
           finally:
