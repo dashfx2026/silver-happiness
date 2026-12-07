@@ -1,0 +1,46 @@
+name: Build THE GLADE
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Glade-source.zip'
+      - '.github/workflows/glade-build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Extract source
+        run: unzip -q Glade-source.zip -d project
+      - name: Compile mod
+        working-directory: project
+        run: |
+          set -o pipefail
+          gradle --no-daemon build --stacktrace 2>&1 | tee build-log.txt
+      - name: Upload mod
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: THE-GLADE-mod
+          path: |
+            project/build/libs/*.jar
+            !project/build/libs/*-sources.jar
+            !project/build/libs/*-javadoc.jar
+          if-no-files-found: error
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: project/build-log.txt
+          if-no-files-found: ignore
