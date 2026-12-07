@@ -1576,6 +1576,97 @@ put("winter/vanilla_guard",["gamerule minecraft:spawn_mobs false"]+[f"kill @e[ty
 put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/vanilla_guard"))
 put("winter/tick",get("winter/tick").strip()+"\nexecute if score #ready glade matches 1 run function glade:winter/vanilla_guard")
 
+
+# v2.5 stage 2: expand the existing map with a connected 45-block outer ring.
+# Retain all original coordinates so existing relays and districts remain intact.
+# The 301x301 playable footprint is -45..255; the final exit moves east.
+lo=-45; hi=255
+ringcells={(a,b) for a in range(-7,42) for b in range(-7,42) if not (0<=a<35 and 0<=b<35)}
+rr=random.Random(2505)
+ringedges=set();visited={min(ringcells)};stack=[min(ringcells)]
+while stack:
+    a=stack[-1];opts=[b for b in [(a[0]-1,a[1]),(a[0]+1,a[1]),(a[0],a[1]-1),(a[0],a[1]+1)] if b in ringcells-visited]
+    if not opts:stack.pop();continue
+    b=rr.choice(opts);visited.add(b);stack.append(b);ringedges.add(edge(a,b))
+assert visited==ringcells
+# Large perimeter corridors with multiple permanent connections to the old maze.
+ring=[]
+for a,b in sorted(ringcells):
+    x,z=a*6,b*6
+    ring += [fill(x+1,z+1,x+5,z+5,-79,-62,"stone"),fill(x+1,z+1,x+5,z+5,-61,-61,["stone_bricks","mossy_stone_bricks","polished_blackstone_bricks","packed_ice"][(a//8+b//8)%4]),fill(x+1,z+1,x+5,z+5,-60,-44,"air"),setb(x+3,-59,z+3,"light[level=14]")]
+    for n in [(a-1,b),(a+1,b),(a,b-1),(a,b+1)]:
+        if n in ringcells and (a,b)>n:continue
+        if 0<=n[0]<35 and 0<=n[1]<35:continue
+        w=wall(edge((a,b),n))
+        if edge((a,b),n) in ringedges:
+            u,v,U,V=arch(w);ring.append(fill(u,v,U,V,-60,-56,"air"))
+            ring.append(fill(w[0],w[1],w[2],w[3],-55,-49,"stone_bricks"))
+        else:ring.append(fill(w[0],w[1],w[2],w[3],-60,-49,"stone_bricks"))
+# Fill and grade the three-block perimeter beyond the last grid cells.
+for side in range(4):
+    for d in range(1,4):
+        if side==0:x,z,X,Z=lo,-42-d,hi,-42-d
+        elif side==1:x,z,X,Z=lo,252+d,hi,252+d
+        elif side==2:x,z,X,Z=-42-d,-42,-42-d,252
+        else:x,z,X,Z=252+d,-42,252+d,252
+        ring += [fill(x,z,X,Z,-79,-62-d,"stone"),fill(x,z,X,Z,-61-d,-61-d,"snow_block")]
+for k in [5,12,22,30]:
+    for a,b in [((-1,k),(0,k)),((34,k),(35,k)),((k,-1),(k,0)),((k,34),(k,35))]:
+        u,v,U,V=arch(wall(edge(a,b)));ring.append(fill(u,v,U,V,-60,-56,"air"))
+# Replace the old escape with an outer-ring route and gate.
+ring += [fill(210,103,210,107,-60,-57,"air"),fill(252,103,252,107,-60,-57,"crying_obsidian"),fill(253,103,259,107,-79,-62,"stone"),fill(253,103,259,107,-61,-61,"snow_block")]
+# Ensure the east exit has a permanent connection into the ring.
+ring += [fill(246,103,251,107,-60,-56,"air")]
+# All ring construction runs in chunk-local groups with temporary force-loading.
+# Release each group immediately; never exceed the vanilla 256-chunk cap.
+# Use synchronous commands for the existing core and scheduled ring batches.
+groups=collections.defaultdict(list)
+for command in ring:
+    nums=command.split()
+    x,z=int(nums[1]),int(nums[3])
+    groups[(x//16,z//16)].append(command)
+batches=list(sorted(groups.items()))
+for i,((cx,cz),cmds) in enumerate(batches):
+    # Commands can touch adjacent chunks; load the bounding chunk neighborhood.
+    x,z=cx*16,cz*16
+    chunks=f"{x-16} {z-16} {x+31} {z+31}"
+    put(f"build/ring_{i}",[f"forceload add {chunks}",*cmds,f"forceload remove {chunks}"]+([f"schedule function glade:build/ring_{i+1} 1t replace"] if i+1<len(batches) else [call("build/ring_finish")]))
+# Keep the old core force-loaded only during construction. Runtime uses loaded
+# player chunks and force-loads the objective/central village chunks explicitly.
+put("build/ring_finish",["forceload remove all","forceload add 80 80 131 131"]+[f"forceload add {center(c)[0]} {center(c)[1]}" for c in relays]+[f"forceload add {ax} {az} {bx} {bz}","scoreboard players set #ready glade 1","scoreboard players set #build glade 0","tellraw @a "+msg("THE GLADE expanded maze is ready.","green")])
+t=get("build/v21_finish_inner").replace("scoreboard players set #ready glade 1","scoreboard players set #ready glade 0").replace("scoreboard players set #build glade 0","scoreboard players set #build glade 1")
+put("build/v21_finish_inner",t.strip()+"\nforceload remove all\nschedule function glade:build/ring_0 1t replace")
+put("round/tick",re.sub(r"x=0,y=-(?:63|74),z=0,dx=218,dy=\d+,dz=210","x=-45,y=-75,z=-45,dx=304,dy=65,dz=300",get("round/tick")).replace("x=212,y=-61,z=103,dx=5,dy=5,dz=4","x=253,y=-61,z=103,dx=5,dy=5,dz=4").strip())
+put("round/unlock",get("round/unlock").replace("fill 210 -60 103 210 -57 107 air","fill 252 -60 103 252 -57 107 air").replace("X210 Z105","X252 Z105").strip())
+# Expand the existing village's recreational capacity without destroying homes:
+# build an elevated 23x23 festive recreation deck accessible by staircases.
+party=[]
+party += [fill(94,94,116,116,-51,-51,"spruce_planks"),fill(95,95,115,115,-51,-51,"snow_block")]
+# Fenced snowball arena, ice rink, festive tree and small parkour circuit.
+party += [fill(96,96,104,104,-51,-51,"snow_block"),fill(106,96,114,104,-51,-51,"packed_ice")]
+for x,z,X,Z in [(94,94,116,94),(94,116,116,116),(94,95,94,115),(116,95,116,115)]:
+    party.append(fill(x,z,X,Z,-50,-50,"spruce_fence"))
+for x,z in [(95,95),(115,95),(95,115),(115,115),(105,105)]:
+    party += [setb(x,-51,z,"ochre_froglight"),setb(x,-49,z,"light[level=15]")]
+for y in range(-50,-43):
+    r=max(0,3-(y+50)//2)
+    party += [fill(110-r,110-r,110+r,110+r,y,y,"spruce_leaves[persistent=true]")]
+party += [setb(110,-43,110,"gold_block"),setb(108,-50,108,"red_wool"),setb(112,-50,108,"green_wool")]
+for i in range(9):
+    party += [fill(94+i,106,94+i,108,-60,-60+i,"spruce_planks"),setb(94+i,-59+i,107,"spruce_stairs[facing=west]")]
+party += [fill(94,106,94,108,-50,-50,"air")]
+for i,(x,z) in enumerate([(97,110),(100,112),(103,110),(105,113)]):
+    party += [setb(x,-50+i%2,z,"red_wool"),setb(x,-48+i%2,z,"light[level=15]")]
+for z in [109,112,115]:
+    party += [setb(114,-50,z,"target"),setb(113,-50,z,"light[level=15]")]
+party += [setb(96,-50,96,'barrel{Items:[{Slot:0b,id:"minecraft:snowball",count:16},{Slot:1b,id:"minecraft:snowball",count:16}]}'),setb(114,-50,114,'barrel{Items:[{Slot:0b,id:"minecraft:bow",count:1},{Slot:1b,id:"minecraft:arrow",count:64}]}')]
+put("winter/party_build",party)
+put("build/v21_finish_inner",get("build/v21_finish_inner").replace("forceload remove all\nschedule function glade:build/ring_0",call("winter/party_build")+"\nforceload remove all\nschedule function glade:build/ring_0").strip())
+# Remove party supplies and projectiles at the start of the horror reveal.
+put("winter/trigger",get("winter/trigger").strip()+"\nclear @a minecraft:snowball\nclear @a minecraft:bow\nclear @a minecraft:arrow\nkill @e[type=minecraft:snowball]\nkill @e[type=minecraft:arrow]")
+# Correct the earlier deep-water guard's exact final source variant.
+put("round/tick",get("round/tick").replace("x=0,y=-63,z=0,dx=218,dy=44,dz=210","x=-45,y=-75,z=-45,dx=304,dy=65,dz=300").strip())
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
