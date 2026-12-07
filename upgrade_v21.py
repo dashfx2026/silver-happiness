@@ -1849,6 +1849,119 @@ put("round/objectives",hud[2:])
 for n in ["round/win","stop","winter/arm"]:
     put(n,get(n).strip()+"\nscoreboard objectives setdisplay sidebar")
 
+
+# v2.6 stage 2: replace the rooflike grid with open-air traversal districts.
+# Build in bounded strips; retain a continuous inner perimeter promenade
+# and multiple connections into the original maze.
+ring=[]
+# Four sides are each 42 blocks deep; keep core walls and original entrances.
+strips=[(-42,-42,252,-1),(-42,211,252,252),(-42,0,-1,210),(211,0,252,210)]
+for x,z,X,Z in strips:
+    for u in range(x,X+1,8):
+        for v in range(z,Z+1,8):
+            U,V=min(u+7,X),min(v+7,Z)
+            ring += [fill(u,v,U,V,-79,-62,"stone"),fill(u,v,U,V,-61,-61,"deepslate_tiles"),fill(u,v,U,V,-60,-44,"air")]
+# Outer enclosure, with a single gated exit. No overhead lintel grid.
+for x,z,X,Z in [(-42,-42,252,-42),(-42,252,252,252),(-42,-41,-42,251),(252,-41,252,251)]:
+    for u in range(x,X+1,8):
+        for v in range(z,Z+1,8):
+            ring.append(fill(u,v,min(u+7,X),min(v+7,Z),-60,-49,"stone_bricks"))
+# Create a series of twelve substantial set pieces around the perimeter.
+# Each occupies a 24x24 footprint with a protected bypass along the core.
+sites=[
+("Frozen Ravine",20,-23,"ice"),("Ruined Observatory",85,-23,"temple"),("The Chasm",150,-23,"chasm"),
+("Abandoned Chapel",230,18,"temple"),("The Burning Crossing",230,73,"lava"),("Bone Field",230,140,"bone"),("Corrupted Christmas",230,190,"sculk"),
+("Collapsed Bridge",180,230,"chasm"),("Frozen Waterfall",105,230,"ice"),("Ashen Altar",30,230,"lava"),
+("Forgotten Camp",-23,155,"camp"),("Graveyard",-23,50,"bone")]
+for i,(name,x,z,kind) in enumerate(sites):
+    a,b,A,B=x-11,z-11,x+11,z+11
+    floor={"ice":"packed_ice","temple":"cut_sandstone","chasm":"polished_deepslate","lava":"polished_blackstone_bricks","bone":"soul_soil","sculk":"deepslate_tiles","camp":"mossy_cobblestone"}[kind]
+    for u in range(a,A+1,6):
+        for v in range(b,B+1,6):
+            ring.append(fill(u,v,min(u+5,A),min(v+5,B),-61,-61,floor))
+    if kind in ("chasm","lava","ice"):
+        # A deep longitudinal fissure with a broken bridge: a three-block
+        # horizontal jump, clearly marked edges, plus a wider bypass.
+        for u in range(x-4,x+5):
+            for v in range(z-9,z+10,5):
+                ring.append(fill(u,v,u,min(v+4,z+9),-78,-61,"air"))
+                ring.append(fill(u,v,u,min(v+4,z+9),-79,-79,"lava" if kind=="lava" else "pointed_dripstone[vertical_direction=up]"))
+        for u in [x-4,x-3,x+1,x+2,x+5]:
+            ring.append(fill(u,z-1,u,z+1,-61,-61,"packed_ice" if kind=="ice" else "cracked_stone_bricks"))
+        for u in [x-5,x+5]:
+            ring += [setb(u,-61,z,"ochre_froglight"),setb(u,-60,z+2,"lantern")]
+        # Low side rails signal the drop without obstructing jumping.
+        for v in [z-2,z+2]:
+            ring += [setb(x-5,-60,v,"polished_blackstone_brick_wall"),setb(x+5,-60,v,"polished_blackstone_brick_wall")]
+    else:
+        for u,v in [(a+3,b+3),(A-3,b+3),(a+3,B-3),(A-3,B-3)]:
+            material={"temple":"cut_sandstone","bone":"bone_block","sculk":"sculk","camp":"spruce_log"}[kind]
+            ring += [fill(u,v,u,v,-60,-54,material),setb(u,-53,v,"soul_lantern"),setb(u+1,-61,v+1,"ochre_froglight")]
+        if kind=="bone":
+            ring += [fill(x-3,z,x+3,z,-60,-60,"bone_block"),fill(x-2,z,x+2,z,-59,-56,"bone_block"),setb(x-1,-57,z,"black_concrete"),setb(x+1,-57,z,"black_concrete"),setb(x,-59,z,"black_concrete")]
+            for u in [x-7,x+7]:
+                for v in [z-5,z,z+5]:
+                    ring += [setb(u,-60,v,"cobbled_deepslate_wall"),setb(u,-61,v+1,"coarse_dirt"),setb(u,-60,v+1,"skeleton_skull")]
+        elif kind=="temple":
+            ring += [fill(x-3,z-3,x+3,z+3,-60,-60,"smooth_sandstone"),fill(x-2,z-2,x+2,z+2,-59,-59,"cut_sandstone"),setb(x,-58,z,"chiseled_sandstone")]
+        elif kind=="sculk":
+            for u in range(x-7,x+8,3):
+                ring += [setb(u,-61,z,"sculk"),setb(u,-60,z,"sculk_catalyst"),setb(u,-60,z+2,"sculk_shrieker[can_summon=false]")]
+            ring += [fill(x,z-4,x,z-4,-60,-54,"spruce_log"),fill(x-2,z-6,x+2,z-2,-56,-56,"spruce_leaves[persistent=true]"),setb(x,-53,z-4,"redstone_block")]
+        elif kind=="camp":
+            ring += [setb(x,-60,z,"campfire"),setb(x-2,-60,z,"spruce_stairs[facing=east]"),setb(x+2,-60,z,"spruce_stairs[facing=west]"),setb(x,-60,z+3,"barrel")]
+    # Supply caches and lantern markers at the edge, never in the gap.
+    ring += [setb(a+1,-60,b+1,'barrel{Items:[{Slot:0b,id:"minecraft:bread",count:6},{Slot:1b,id:"minecraft:arrow",count:8}]}'),setb(a+1,-59,b+1,"lantern")]
+    for u in range(a+1,A,5):
+        for v in [b+1,B-1]:
+            ring.append(setb(u,-61,v,"ochre_froglight"))
+    ring.append(setb(a+2,-60,b+1,"spruce_sign"+'{front_text:{messages:['+','.join(json.dumps(t) for t in ["",name[:15],name[15:],""]) +']}}'))
+# Add continuous light markers along the inner promenade, avoiding the sites.
+for k in range(-35,246,8):
+    for x,z in [(k,-3),(k,213),(-3,k),(213,k)]:
+        ring.append(setb(x,-61,z,"ochre_froglight"))
+# Restore access from old maze at all former connections and open a
+# well-lit walkway from the core to the eastern gate.
+for k in [5,12,22,30]:
+    for a,b in [((-1,k),(0,k)),((34,k),(35,k)),((k,-1),(k,0)),((k,34),(k,35))]:
+        u,v,U,V=arch(wall(edge(a,b)))
+        ring.append(fill(u,v,U,V,-60,-49,"air"))
+ring += [fill(210,103,251,107,-60,-49,"air"),fill(210,103,251,107,-61,-61,"polished_blackstone_bricks"),fill(252,103,252,107,-60,-57,"crying_obsidian"),fill(253,103,259,107,-79,-62,"stone"),fill(253,103,259,107,-61,-61,"snow_block")]
+for x in range(213,251,6):ring.append(setb(x,-61,105,"ochre_froglight"))
+# Edge grading beyond perimeter.
+for d in range(1,4):
+    for x,z,X,Z in [(-45,-42-d,255,-42-d),(-45,252+d,255,252+d),(-42-d,-42,-42-d,252),(252+d,-42,252+d,252)]:
+        for u in range(x,X+1,8):
+            for v in range(z,Z+1,8):
+                ring += [fill(u,v,min(u+7,X),min(v+7,Z),-79,-62-d,"stone"),fill(u,v,min(u+7,X),min(v+7,Z),-61-d,-61-d,"snow_block")]
+# Execute in original order, with each command split at chunk boundaries.
+# This prevents later base-floor commands from overwriting finished sites,
+# and ensures no command writes into an unloaded neighboring chunk.
+split=[]
+for cmd in ring:
+    q=cmd.split()
+    if q[0]=="fill":
+        x,y,z,X,Y,Z=map(int,q[1:7]);mat=" ".join(q[7:])
+        for cx in range(x//16,X//16+1):
+            for cz in range(z//16,Z//16+1):
+                split.append((cx,cz,fill(max(x,cx*16),max(z,cz*16),min(X,cx*16+15),min(Z,cz*16+15),y,Y,mat)))
+    else:
+        x,y,z=map(int,q[1:4]);split.append((x//16,z//16,cmd))
+groups=collections.defaultdict(list)
+for cx,cz,cmd in split:groups[(cx,cz)].append(cmd)
+batches=sorted(groups.items())
+for i,((cx,cz),cmds) in enumerate(batches):
+    x,z=cx*16,cz*16
+    chunk=f"{x} {z}"
+    put(f"build/ring_{i}",[f"forceload add {chunk}",*cmds,f"forceload remove {chunk}"]+([f"schedule function glade:build/ring_{i+1} 1t replace"] if i+1<len(batches) else [call("build/ring_finish")]))
+# Fatal falls in marked fissures only; normal aquatic recovery is unaffected.
+fall=[]
+for name,x,z,kind in sites:
+    if kind in ("chasm","lava","ice"):
+        fall.append(f"kill @a[tag=glade_runner,x={x-4},y=-79,z={z-9},dx=8,dy=5,dz=18]")
+put("winter/ravine_tick",fall)
+put("round/tick",get("round/tick").strip()+"\n"+call("winter/ravine_tick"))
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
