@@ -465,6 +465,65 @@ p=java/"Hunter.java"
 j=p.read_text().replace("if (!hasLineOfSight(target)) return false;","if (!hasLineOfSight(target)) return false;\n  if (target.getX() >= 78 && target.getX() <= 132 && target.getZ() >= 78 && target.getZ() <= 132) return false;")
 p.write_text(j)
 
+# Encounter boss bars and lifecycle safeguards for the aquatic/flying prototypes.
+# Bars are bound to actual entity health and only visible to nearby runners.
+put("winter/bars_init",[
+    'bossbar add glade:aquatic '+msg("Aquatic Lurker","dark_aqua"),
+    'bossbar add glade:angel '+msg("Fallen Angel","dark_red"),
+    'bossbar set glade:aquatic color blue',
+    'bossbar set glade:angel color red',
+    'bossbar set glade:aquatic max 40',
+    'bossbar set glade:angel max 50',
+    'bossbar set glade:aquatic visible false',
+    'bossbar set glade:angel visible false'
+])
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/bars_init"))
+put("winter/bars_tick",[
+    'execute if entity @e[tag=glade_aquatic] store result bossbar glade:aquatic value run data get entity @e[tag=glade_aquatic,limit=1] Health 1',
+    'execute if entity @e[tag=glade_angel] store result bossbar glade:angel value run data get entity @e[tag=glade_angel,limit=1] Health 1',
+    'execute at @e[tag=glade_aquatic,limit=1] run bossbar set glade:aquatic players @a[tag=glade_runner,distance=..16]',
+    'execute at @e[tag=glade_angel,limit=1] run bossbar set glade:angel players @a[tag=glade_runner,distance=..32]',
+    'execute if entity @e[tag=glade_aquatic] run bossbar set glade:aquatic visible true',
+    'execute unless entity @e[tag=glade_aquatic] run bossbar set glade:aquatic visible false',
+    'execute if entity @e[tag=glade_angel] run bossbar set glade:angel visible true',
+    'execute unless entity @e[tag=glade_angel] run bossbar set glade:angel visible false'
+])
+put("winter/encounters",get("winter/encounters").strip()+"\n"+'\n'.join([
+    'attribute @e[tag=glade_aquatic,limit=1] minecraft:max_health base set 40',
+    'data modify entity @e[tag=glade_aquatic,limit=1] Health set value 40.0f'
+]))
+put("winter/angel_spawn",get("winter/angel_spawn").strip()+"\n"+'\n'.join([
+    'attribute @e[tag=glade_angel,limit=1] minecraft:max_health base set 50',
+    'attribute @e[tag=glade_angel,limit=1] minecraft:attack_damage base set 6',
+    'data modify entity @e[tag=glade_angel,limit=1] Health set value 50.0f'
+]))
+# Newer component syntax; avoid old enchantments levels wrapper and preserve personal equipment.
+put("winter/angel_equip",get("winter/angel_equip").replace('minecraft:enchantments={levels:{"minecraft:infinity":1}}','minecraft:enchantments={"minecraft:infinity":1}').strip())
+put("winter/angel_clear",get("winter/angel_clear").strip()+"\n"+'\n'.join([
+    'kill @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{glade_angel_gear:1b}}}}]',
+    'bossbar set glade:angel visible false'
+]))
+# Water access steps over the retaining wall; no changes to maze backbone.
+access=[]
+for x,z in [(96,32),(114,32)]:
+    for n in range(5):
+        xx=x-5+n if x==96 else x+5-n
+        access.append(fill(xx,z,xx,z+1,-60,-60+n,"prismarine_bricks"))
+    access.append(fill(x,z,x,z+1,-55,-55,"prismarine_bricks"))
+put("winter/cistern",get("winter/cistern").strip()+"\n"+"\n".join(access))
+# Remove projectiles from the permanent refuge and keep protections active during intro.
+put("winter/protect",[
+    'effect give @a[x=78,y=-64,z=78,dx=54,dy=100,dz=54] resistance 1 4 true',
+    'kill @e[type=minecraft:trident,x=78,y=-64,z=78,dx=54,dy=100,dz=54]',
+    'tp @e[tag=glade_angel,x=78,y=-64,z=78,dx=54,dy=100,dz=54] 74 -43 105'
+])
+put("winter/tick",get("winter/tick").strip()+"\n"+'\n'.join([
+    'execute if score #ready glade matches 1 run function glade:winter/bars_tick',
+    'execute if score #ready glade matches 1 run function glade:winter/protect'
+]))
+# Reset the cinematic state on stopping the round.
+put("stop",get("stop").strip()+"\nscoreboard players set #winter glade 0\nbossbar set glade:aquatic visible false")
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
