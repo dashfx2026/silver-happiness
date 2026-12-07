@@ -1771,6 +1771,84 @@ put("party/tick",t)
 put("party/snow_out",get("party/snow_out").replace("95.5 -50 105.5","105.5 -60 102.5").strip())
 # Keep the normal decorated village plaza and bell fully unobstructed.
 
+
+# v2.6 stage 1: authoritative escape gate, objective HUD and relay sky beams.
+# Keep the actual exit loaded throughout the round, including when all players
+# are still in distant districts. Use a single coordinate source for gate/win.
+exitx,exitz=252,105
+exitbuild=[
+    fill(exitx,exitz-2,exitx,exitz+2,-60,-57,"crying_obsidian"),
+    fill(exitx-2,exitz-4,exitx-2,exitz-3,-60,-52,"polished_blackstone_bricks"),
+    fill(exitx-2,exitz+3,exitx-2,exitz+4,-60,-52,"polished_blackstone_bricks"),
+    fill(exitx-2,exitz-4,exitx-2,exitz+4,-52,-52,"chiseled_polished_blackstone"),
+    setb(exitx-2,-53,exitz-3,"shroomlight"),setb(exitx-2,-53,exitz+3,"shroomlight"),
+    fill(exitx-2,exitz-5,exitx,exitz-3,-61,-61,"red_nether_bricks"),
+    fill(exitx-2,exitz+3,exitx,exitz+5,-61,-61,"red_nether_bricks"),
+    fill(exitx-3,exitz-5,exitx-1,exitz-3,-49,-49,"iron_block"),
+    setb(exitx-2,-48,exitz-4,"air"),setb(exitx-2,-47,exitz-4,"red_stained_glass")
+]
+put("round/exit_install",exitbuild)
+put("build/ring_finish",get("build/ring_finish").replace("scoreboard players set #ready glade 1",f"forceload add {exitx-16} {exitz-8} {exitx+8} {exitz+8}\n"+call("round/exit_install")+"\nscoreboard players set #ready glade 1").strip())
+# Relay beams sit above each objective, independent of the mission furniture.
+# One-layer mineral bases activate vanilla beacons. Discovery turns them on;
+# completion changes the stained glass to white. No beam before discovery.
+relay_names=["Endurance","Sequence","Guardian","Ascension"]
+relay_colors=["blue","lime","purple","yellow"]
+relay_build=[];relay_reset=[]
+beacon_tick=["scoreboard players add #relay_ping glade 1"]
+for i,c in enumerate(relays):
+    x,z=center(c);u,v=x+1,z+1
+    relay_build += [fill(u-1,v-1,u+1,v+1,-49,-49,"iron_block"),setb(u,-48,v,"air"),setb(u,-47,v,relay_colors[i]+"_stained_glass")]
+    # Floating support is a compact, deliberately visible relay lantern tower.
+    relay_build += [fill(u,v,u,v,-60,-50,"polished_blackstone_bricks")]
+    relay_reset += [setb(u,-48,v,"air"),setb(u,-47,v,relay_colors[i]+"_stained_glass"),f"scoreboard players set #discovered{i} glade 0"]
+    put(f"relay/discover_{i}",[f"scoreboard players set #discovered{i} glade 1",setb(u,-48,v,"beacon"),"tellraw @a[tag=glade_runner] "+msg("Relay of "+relay_names[i]+" discovered. Look for its sky beam.","gold")])
+    put(f"relay/begin_{i}",f"execute if score #discovered{i} glade matches 0 run function glade:relay/discover_{i}\n"+get(f"relay/begin_{i}").strip())
+    put(f"relay/{i}",get(f"relay/{i}").strip()+"\n"+setb(u,-48,v,"beacon")+"\n"+setb(u,-47,v,"white_stained_glass")+f"\nscoreboard players set #discovered{i} glade 1")
+    patterns=[[(0,"block.bell.use",.65)],[(0,"block.amethyst_block.chime",.9),(8,"block.amethyst_block.chime",1.35)],[(0,"block.note_block.bass",.55),(4,"block.note_block.didgeridoo",.55)],[(0,"block.note_block.bell",1.35),(5,"block.note_block.bell",1.6),(10,"block.note_block.bell",1.9)]][i]
+    for offset,snd,pitch in patterns:
+        beacon_tick.append(f"execute if score #relay_ping glade matches {1+i*18+offset} if score #relay{i} glade matches 0 positioned {x} -58 {z} run playsound minecraft:{snd} master @a[tag=glade_runner,distance=..96] ~ ~ ~ 6 {pitch} 0")
+    beacon_tick.append(f"execute if score #relay{i} glade matches 0 positioned {x} -58 {z} if entity @a[tag=glade_runner,distance=..20] run particle minecraft:end_rod ~ ~ ~ .3 .7 .3 .01 1 normal @a[tag=glade_runner,distance=..20]")
+beacon_tick += ["execute if score #relay_ping glade matches 80.. run scoreboard players set #relay_ping glade 0"]
+put("relay/beacons",beacon_tick)
+put("relay/beam_install",relay_build)
+put("relay/beam_reset",relay_reset)
+put("build/v21_finish_inner",get("build/v21_finish_inner").replace("forceload remove all\nschedule function glade:build/ring_0",call("relay/beam_install")+"\nforceload remove all\nschedule function glade:build/ring_0").strip())
+put("round/init",get("round/init").strip()+"\n"+call("relay/beam_reset")+"\n"+call("round/exit_install")+"\nscoreboard players set #escape glade 0")
+# Escape status is derived from BOTH the four relay missions and aquatic trial.
+# Once unlocked, maintain the actual gate, not the original core boundary.
+put("round/unlock",[
+    "execute unless score #keys glade matches 4 run return fail",
+    "execute unless score #trial glade matches 4 run return fail",
+    "execute if score #escape glade matches 1 run return 0",
+    fill(exitx,exitz-2,exitx,exitz+2,-60,-57,"air"),
+    setb(exitx-2,-48,exitz-4,"beacon"),
+    "tellraw @a[tag=glade_runner] "+msg("EXIT OPEN! East gate: X 252, Y -44, Z 105. Follow the RED beam.","green"),
+    'give @a[tag=glade_runner] minecraft:compass[minecraft:lodestone_tracker={target:{dimension:"minecraft:overworld",pos:[252,-44,105]},tracked:false}] 1',
+    call("round/escape")
+])
+# Absolute coordinates embedded in item NBT are already final-world Y.
+# Retry the gate opening if requirements were completed by any route.
+rt=get("round/tick").splitlines()
+rt=[l for l in rt if "function glade:round/win" not in l]
+rt += [
+    "execute if score #keys glade matches 4 if score #trial glade matches 4 if score #escape glade matches 0 run function glade:round/unlock",
+    f"execute if score #escape glade matches 1 if entity @a[tag=glade_runner,x={exitx+1},y=-61,z={exitz-2},dx=6,dy=5,dz=4] run function glade:round/win",
+    f"execute if score #escape glade matches 1 if score #relay_ping glade matches 1 positioned {exitx} -58 {exitz} run playsound minecraft:block.bell.resonate master @a[tag=glade_runner,distance=..112] ~ ~ ~ 7 .7 0",
+    call("round/objectives")
+]
+put("round/tick",rt)
+# A compact sidebar shows the objective state without blocking the view.
+hud=["scoreboard objectives add glade_objectives dummy "+msg("THE FINAL HUNT","dark_red"),"scoreboard objectives setdisplay sidebar glade_objectives"]
+for i,name in enumerate(relay_names):
+    hud += [f'scoreboard players set "○ {name}" glade_objectives {6-i}',f'execute if score #relay{i} glade matches 1 run scoreboard players reset "○ {name}" glade_objectives',f'execute if score #relay{i} glade matches 1 run scoreboard players set "✓ {name}" glade_objectives {6-i}',f'execute unless score #relay{i} glade matches 1 run scoreboard players reset "✓ {name}" glade_objectives']
+hud += ['scoreboard players set "○ Drowned Temple" glade_objectives 2','execute if score #trial glade matches 4 run scoreboard players reset "○ Drowned Temple" glade_objectives','execute if score #trial glade matches 4 run scoreboard players set "✓ Drowned Temple" glade_objectives 2','execute unless score #trial glade matches 4 run scoreboard players reset "✓ Drowned Temple" glade_objectives','scoreboard players set "Exit sealed" glade_objectives 1','execute if score #escape glade matches 1 run scoreboard players reset "Exit sealed" glade_objectives','execute if score #escape glade matches 1 run scoreboard players set "Exit OPEN" glade_objectives 1','execute unless score #escape glade matches 1 run scoreboard players reset "Exit OPEN" glade_objectives']
+# Objective creation and display only once at round start, not every tick.
+put("round/init",get("round/init").strip()+"\n"+hud[0]+"\n"+hud[1])
+put("round/objectives",hud[2:])
+for n in ["round/win","stop","winter/arm"]:
+    put(n,get(n).strip()+"\nscoreboard objectives setdisplay sidebar")
+
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
 # Avoid changing scores, durations, pitch, NBT or relative coordinates.
@@ -1787,7 +1865,7 @@ j=j.replace("victim.getX()<97 || victim.getX()>114 || victim.getZ()<25 || victim
 p.write_text(j)
 # Version the structural revision separately from the original tested candidate.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
-    p.write_text(p.read_text().replace("2.2.0-alpha","2.5.1-alpha"))
+    p.write_text(p.read_text().replace("2.2.0-alpha","2.6.0-alpha"))
 
 
 # v2.3 creature art pass: preserve existing animated bones and add bespoke geometry.
