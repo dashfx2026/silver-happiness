@@ -116,7 +116,7 @@ for i,r in enumerate(themes):
     if i==0:
         build += [fill(a-4,b-4,a+4,b+4,-60,-60,"water"),fill(a-1,z,a+1,Z,-60,-60,"stone_bricks"),fill(x,b-1,X,b+1,-60,-60,"stone_bricks")]
     elif i==1:
-        build += [fill(x,z,X,Z,-53,-53,"deepslate_bricks")]
+        build += []
         for u in [x+3,X-3]:
             for v in [z+3,Z-3]:
                 build += [fill(u,v,u+1,v+2,-60,-60,"polished_deepslate"),setb(u,-59,v,"skeleton_skull")]
@@ -124,7 +124,7 @@ for i,r in enumerate(themes):
         for u,v in [(x+3,z+3),(X-3,Z-3),(x+3,Z-3),(X-3,z+3)]:
             build += [fill(u,v,u,v,-60,-57,"mushroom_stem"),fill(u-2,v-2,u+2,v+2,-56,-56,"red_mushroom_block"),setb(u,-57,v,"shroomlight")]
     else:
-        build += [fill(x,z,X,Z,-53,-53,"deepslate_tiles")]
+        build += []
         for u,v in [(x+3,z+3),(X-3,Z-3),(x+3,Z-3),(X-3,z+3)]:
             build += [fill(u,v,u,v,-60,-55,"copper_block"),setb(u,-54,v,"redstone_lamp")]
 # Four relays, spread away from spawn.
@@ -168,6 +168,12 @@ put("shift/tick",gate_tick)
 excluded=reserved.union(*themes,set(relays),{c for e in shifts+gates for c in e})
 eligible=sorted(outer-excluded);rng.shuffle(eligible)
 trap_cells=eligible[:54]
+# Keep all 18 arrow traps in cells with a permanent solid wall.
+for i in range(1,54,3):
+    if not any(edge(trap_cells[i],n) not in opened and edge(trap_cells[i],n) not in shifts for n in neighbors(trap_cells[i])):
+        swap=next(j for j in range(54,len(eligible)) if any(edge(eligible[j],n) not in opened and edge(eligible[j],n) not in shifts for n in neighbors(eligible[j])))
+        eligible[i],eligible[swap]=eligible[swap],eligible[i]
+        trap_cells[i]=eligible[i]
 # Distinct color warning floor and a safe bypass on at least one side.
 install=[];tick=[];reset=[]
 for i,c in enumerate(trap_cells):
@@ -190,12 +196,17 @@ for i,c in enumerate(trap_cells):
         reset += [call(f"trap/t{i}_reset")]
     elif kind==1:
         # A visible dispenser and powered pulse, with room to skirt around.
-        u=x-2;v=z
-        install += [setb(u,-59,v,'dispenser[facing=east]{Items:[{Slot:0b,id:"minecraft:arrow",count:64}]}'),setb(u,-58,v,"air")]
+        # Mount the dispenser flush in an existing solid cell boundary.
+        closed=[n for n in neighbors(c) if edge(c,n) not in opened and edge(c,n) not in shifts]
+        assert closed, ("arrow trap needs solid wall",c)
+        a,b=closed[0]; dx=a-c[0]; dz=b-c[1]
+        u=x+3*dx;v=z+3*dz
+        facing={(1,0):"west",(-1,0):"east",(0,1):"north",(0,-1):"south"}[(dx,dz)]
+        install += [setb(u,-59,v,'dispenser[facing='+facing+']{Items:[{Slot:0b,id:"minecraft:arrow",count:64}]}'),setb(u,-58,v,"polished_deepslate")]
         trigger += [f"item replace block {u} -59 {v} container.0 with minecraft:arrow 64",setb(u,-58,v,"redstone_block")]
-        for t in [190,170,150]:tick += [f"execute if score {s} glade matches {t} run "+setb(u,-58,v,"air")]
+        for t in [190,170,150]:tick += [f"execute if score {s} glade matches {t} run "+setb(u,-58,v,"polished_deepslate")]
         for t in [180,160]:tick += [f"execute if score {s} glade matches {t} run "+setb(u,-58,v,"redstone_block")]
-        reset += [setb(u,-58,v,"air")]
+        reset += [setb(u,-58,v,"polished_deepslate")]
     else:
         trigger += [f"execute positioned {x} -60 {z} run playsound minecraft:entity.tnt.primed block @a[distance=..18] ~ ~ ~ 1 0.8"]
         tick += [f"execute if score {s} glade matches 170 run function glade:trap/t{i}_blast"]
@@ -218,7 +229,7 @@ put("rest/install",rest_install);put("rest/reset",rest_reset);put("rest/tick",re
 # Atmosphere: dark roof sections, lanterns, localized sounds.
 for c in eligible[54:100]:
     x,z=center(c)
-    build += [fill(x-2,z-2,x+2,z+2,-54,-54,"deepslate_tiles"),setb(x,-55,z,"iron_chain"),setb(x,-56,z,"soul_lantern[hanging=true]")]
+    build += [setb(x,-61,z,"sea_lantern")]
 # Spawn spread; do not spawn on traps, rest, or relays.
 spawn_cells=eligible[100:116]
 spawn=["difficulty normal"]
@@ -734,6 +745,48 @@ for n in ["krampus","lurker","angel"]:
     assert (assets/f"geckolib/models/entity/{n}.geo.json").exists()
     assert (assets/f"geckolib/animations/entity/{n}.animation.json").exists()
     assert (assets/f"textures/entity/{n}.png").exists()
+
+# Playtest revision: readable paths, exactly four roofed maze sanctuaries.
+# Flush floor lights never obstruct travel and leave trap warning tiles intact.
+lighting=[]
+for c in sorted(outer-set(trap_cells)-set(relays)-set().union(*themes)):
+    x,z=center(c)
+    lighting.append(setb(x,-61,z,"sea_lantern" if (c[0]+c[1])%3==0 else "ochre_froglight"))
+    for a in neighbors(c):
+        if edge(c,a) in opened and a in outer and a not in set().union(*themes) and c<a:
+            u,v=center(a)
+            lighting.append(setb((x+u)//2,-61,(z+v)//2,"ochre_froglight"))
+for i in range(0,len(lighting),200):
+    put(f"winter/lighting_{i//200}",lighting[i:i+200])
+put("winter/lighting",[call(f"winter/lighting_{i//200}") for i in range(0,len(lighting),200)])
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/lighting"))
+# Give each sanctuary a unique visual identity, a personal entry chime and a precise seconds display.
+names=["Ember Lodge","Frost Chapel","Evergreen Refuge","Golden Watch"]
+palettes=["red_nether_bricks","prismarine_bricks","mossy_stone_bricks","polished_blackstone_bricks"]
+chimes=["block.note_block.chime","block.amethyst_block.chime","block.note_block.harp","block.note_block.bell"]
+safe_decor=[]
+for i,r in enumerate(shelters):
+    x,z,X,Z=bounds(r);cx,cz=(x+X)//2,(z+Z)//2
+    sel=f"x={x},y=-62,z={z},dx={X-x},dy=16,dz={Z-z}"
+    sc=f"#rest{i}";bar=f"glade:rest{i}";tag=f"glade_inside_rest{i}"
+    safe_decor += [fill(x,z,X,Z,-55,-55,palettes[i])]
+    for u,v in [(x+2,z+2),(X-2,z+2),(x+2,Z-2),(X-2,Z-2)]:
+        safe_decor += [setb(u,-61,v,"ochre_froglight"),setb(u,-54,v,palettes[i])]
+    put(f"rest/start_{i}",get(f"rest/start_{i}").replace("2400","2401").strip())
+    extra=[
+        f"execute if score {sc} glade matches 1.. as @a[tag=glade_runner,tag=!{tag},{sel}] at @s run playsound minecraft:{chimes[i]} master @s ~ ~ ~ 1 1",
+        f"execute if score {sc} glade matches 1.. run tag @a[tag=glade_runner,{sel}] add {tag}",
+        f"execute as @a[tag={tag}] unless entity @s[{sel}] run tag @s remove {tag}",
+        f"execute if score {sc} glade matches 600 run "+sound("block.note_block.bell",f"@a[tag=glade_runner,{sel}]",1,.65),
+    ]
+    # Update the bossbar title once per second using precomputed integer time.
+    for sec in range(1,121):
+        extra.append(f"execute if score {sc} glade matches {sec*20} run bossbar set {bar} name "+msg(f"{names[i]} | {sec//60}:{sec%60:02d}","aqua"))
+    put("rest/tick",get("rest/tick").strip()+"\n"+"\n".join(extra))
+    put(f"rest/expire_{i}",get(f"rest/expire_{i}").strip()+"\n"+'\n'.join(setb(u,-61,v,"red_nether_bricks") for u,v in [(x+2,z+2),(X-2,z+2),(x+2,Z-2),(X-2,Z-2)]))
+    put("rest/reset",get("rest/reset").strip()+"\n"+f"tag @a remove {tag}\n"+"\n".join(setb(u,-61,v,"ochre_froglight") for u,v in [(x+2,z+2),(X-2,z+2),(x+2,Z-2),(X-2,Z-2)]))
+put("winter/sanctuary_decor",safe_decor)
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/sanctuary_decor"))
 
 # Static checks.
 for f in root.rglob("*.mcfunction"):
