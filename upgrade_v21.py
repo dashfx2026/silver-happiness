@@ -20,6 +20,7 @@ def region(x,z,n): return {(a,b) for a in range(x,x+n) for b in range(z,z+n)}
 gl=region(13,13,9)
 shelters=[region(x,z,3) for x,z in [(4,4),(28,4),(4,28),(28,28)]]
 themes=[region(14,3,7)]+[region(x,z,3) for x,z in [(4,16),(28,16),(16,28)]]
+v24_regions=[region(5,8,4),region(26,8,4),region(26,24,4)]
 reserved=gl.union(*shelters)
 outer=cells-reserved
 def neighbors(c):
@@ -37,7 +38,7 @@ while stack:
     if not opts: stack.pop(); continue
     b=rng.choice(opts); seen.add(b); opened.add(edge(a,b)); stack.append(b)
 assert seen==outer
-for r in themes: opened|=inside_edges(r)
+for r in themes+v24_regions: opened|=inside_edges(r)
 all_outer={edge(a,b) for a in outer for b in neighbors(a) if b in outer}
 extra=sorted(all_outer-opened); rng.shuffle(extra)
 opened.update(extra[:100])
@@ -122,7 +123,7 @@ for c in sorted(outer-set().union(*themes)):
 for x in range(0,M+1,S):
     for z in range(0,M+1,S):
         # Do not litter interior rooms with columns.
-        if any(x0<x<x1 and z0<z<z1 for x0,z0,x1,z1 in [bounds(r) for r in [gl,*shelters,*themes]]):continue
+        if any(x0<x<x1 and z0<z<z1 for x0,z0,x1,z1 in [bounds(r) for r in [gl,*shelters,*themes,*v24_regions]]):continue
         build.append(fill(x,z,x,z,-60,-49,"deepslate_bricks"))
 # Glade and shelter dressing.
 def room_floor(r,block):
@@ -203,7 +204,7 @@ for i,(x,z,X,Z) in enumerate(shift_boxes):
     put(f"shift/finish_{i}",[call(f"shift/close_{i}"),f"scoreboard players set #gate{i} glade 0"])
 put("shift/tick",gate_tick)
 # Trap selection: no relays, rooms, shutter endpoints or exit.
-excluded=reserved.union(*themes,set(relays),{c for e in shifts+gates for c in e})
+excluded=reserved.union(*themes,*v24_regions,set(relays),{c for e in shifts+gates for c in e})
 eligible=sorted(outer-excluded);rng.shuffle(eligible)
 trap_cells=eligible[:54]
 # Keep all 18 arrow traps in cells with a permanent solid wall.
@@ -1242,6 +1243,137 @@ put("winter/tick",get("winter/tick").strip()+"\nexecute if score #winter glade m
 # Short chimney smoke bursts only while the village is armed.
 for x,z in houses:
     put("winter/festive_tick",get("winter/festive_tick").strip()+"\n"+f"execute if score #festive_clock glade matches 1 run particle minecraft:campfire_cosy_smoke {x+1} -49 {z+1} .1 .25 .1 .01 2 normal @a")
+
+
+# v2.4 stage 2: seven recognizable environmental districts and a harder
+# aquatic course. Every decorative hazard leaves a permanent traversable route.
+district_names=["Drowned Temple","Bone Crypt","Overgrown Ruins","Infernal Forge","Frozen Shrine","Forgotten Temple","The Corruption"]
+district_regions=themes+v24_regions
+district_sounds=["ambient.underwater.loop","ambient.cave","block.azalea_leaves.break","block.lava.ambient","block.glass.break","block.stone.hit","entity.warden.heartbeat"]
+district_build=[]
+def safe_floor(x,z,X,Z,mat):
+    district_build.append(fill(x,z,X,Z,-61,-61,mat))
+def lit(x,y,z,material="sea_lantern"):
+    district_build.append(setb(x,y,z,material))
+# Bone crypt: two illuminated skulls and burial rows with carved ribs.
+x,z,X,Z=bounds(themes[1]);cx,cz=(x+X)//2,(z+Z)//2
+safe_floor(x,z,X,Z,"polished_blackstone_bricks")
+for u,v in [(x+4,z+4),(X-4,Z-4)]:
+    district_build += [fill(u-2,v,u+2,v,-60,-60,"chiseled_deepslate"),fill(u-2,v,u+2,v,-59,-56,"bone_block"),fill(u-1,v,u-1,v,-58,-57,"black_concrete"),fill(u+1,v,u+1,v,-58,-57,"black_concrete"),setb(u,-59,v,"black_concrete"),setb(u,-60,v-1,"skeleton_skull")]
+    lit(u-2,-61,v-2,"ochre_froglight");lit(u+2,-61,v-2,"ochre_froglight")
+for u in [x+3,X-3]:
+    for v in [cz-2,cz+2]:
+        district_build += [setb(u,-60,v,"soul_lantern"),setb(u,-61,v,"chiseled_polished_blackstone")]
+# Overgrown ruins: open-air crumbling pillars, roots and lush illuminated moss.
+x,z,X,Z=bounds(themes[2])
+safe_floor(x,z,X,Z,"mossy_stone_bricks")
+for u,v in [(x+4,z+4),(X-4,z+4),(x+4,Z-4),(X-4,Z-4)]:
+    district_build += [fill(u,v,u,v,-60,-54,"mossy_cobblestone"),setb(u,-53,v,"moss_block"),setb(u+1,-60,v,"moss_carpet"),setb(u,-60,v+1,"azalea"),setb(u+1,-58,v,"vine[west=true]"),setb(u-1,-59,v,"vine[east=true]")]
+    lit(u+1,-61,v+1,"verdant_froglight")
+# Infernal forge: recessed lava channels with broad uninterrupted crossing lanes.
+x,z,X,Z=bounds(themes[3]);cx,cz=(x+X)//2,(z+Z)//2
+safe_floor(x,z,X,Z,"polished_blackstone_bricks")
+for u in [cx-5,cx+5]:
+    district_build += [fill(u,z+3,u,Z-3,-63,-63,"blackstone"),fill(u,z+3,u,Z-3,-62,-61,"lava")]
+    for v in [z+3,cz,Z-3]:
+        district_build += [fill(u-1,v,u+1,v+1,-61,-61,"polished_blackstone_bricks")]
+for u,v in [(x+3,z+3),(X-3,z+3),(x+3,Z-3),(X-3,Z-3)]:
+    district_build += [fill(u,v,u,v,-60,-55,"polished_blackstone_bricks"),setb(u,-54,v,"shroomlight"),setb(u,-60,v+1,"blast_furnace"),setb(u+1,-60,v,"magma_block")]
+# Frozen shrine: actual slippery ice floors, frozen pillars and pale stone.
+x,z,X,Z=bounds(v24_regions[0]);cx,cz=(x+X)//2,(z+Z)//2
+safe_floor(x,z,X,Z,"packed_ice")
+district_build += [fill(x,cz-1,X,cz+1,-61,-61,"calcite"),fill(cx-1,z,cx+1,Z,-61,-61,"polished_diorite")]
+for u,v in [(x+4,z+4),(X-4,z+4),(x+4,Z-4),(X-4,Z-4)]:
+    district_build += [fill(u,v,u,v,-60,-53,"blue_ice"),setb(u,-52,v,"sea_lantern"),setb(u+1,-61,v,"snow_block"),setb(u,-61,v+1,"snow_block")]
+    lit(u+1,-61,v+1)
+# Forgotten temple: open-air sandstone columns and raised ritual platform.
+x,z,X,Z=bounds(v24_regions[1]);cx,cz=(x+X)//2,(z+Z)//2
+safe_floor(x,z,X,Z,"cut_sandstone")
+for u,v in [(x+4,z+4),(X-4,z+4),(x+4,Z-4),(X-4,Z-4)]:
+    district_build += [fill(u,v,u,v,-60,-52,"cut_sandstone"),setb(u,-51,v,"chiseled_sandstone"),setb(u,-60,v+1,"chiseled_sandstone")]
+    lit(u+1,-61,v+1,"ochre_froglight")
+district_build += [fill(cx-3,cz-3,cx+3,cz+3,-60,-60,"smooth_sandstone"),fill(cx-2,cz-2,cx+2,cz+2,-59,-59,"cut_sandstone"),setb(cx,-58,cz,"chiseled_sandstone")]
+for u,v,face in [(cx,cz-4,"south"),(cx,cz+4,"north"),(cx-4,cz,"east"),(cx+4,cz,"west")]:
+    district_build.append(setb(u,-60,v,f"sandstone_stairs[facing={face}]"))
+# Corruption: sculk veins, eerie growths, isolated shriekers and lit safe footing.
+x,z,X,Z=bounds(v24_regions[2]);cx,cz=(x+X)//2,(z+Z)//2
+safe_floor(x,z,X,Z,"deepslate_tiles")
+for u,v in [(x+4,z+4),(X-4,z+4),(x+4,Z-4),(X-4,Z-4)]:
+    district_build += [fill(u-2,v-2,u+2,v+2,-61,-61,"sculk"),fill(u,v,u,v,-60,-55,"sculk"),setb(u,-54,v,"sculk_catalyst"),setb(u+1,-60,v,"sculk_shrieker[can_summon=false]"),setb(u-1,-60,v,"soul_lantern")]
+    lit(u+2,-61,v+2,"pearlescent_froglight")
+# Nonblocking lights at both ground and prop height; no additional roof sections.
+for r in district_regions[1:]:
+    x,z,X,Z=bounds(r)
+    for u in range(x+2,X,4):
+        for v in range(z+2,Z,4):
+            district_build.append(f"execute if block {u} -58 {v} air run "+setb(u,-58,v,"light[level=15]"))
+# Rebuild aquatic platforms as a single readable switchback route. Platforms
+# rise up to two blocks above the water, preventing easy swim-to-checkpoint skips.
+# All jumps have at most three empty horizontal blocks and at most one block rise.
+hard=[]
+for x in range(ax,bx+1,8):
+    for z in range(az,bz+1,8):
+        X=min(x+7,bx);Z=min(z+7,bz)
+        hard += [fill(x,z,X,Z,-61,-61,"water"),fill(x,z,X,Z,-60,-56,"air")]
+course=[]
+xs=list(range(ax+1,bx,4))
+zs=list(range(az+1,bz,4))
+for row,z in enumerate(zs):
+    rowxs=xs if row%2==0 else list(reversed(xs))
+    for k,x in enumerate(rowxs):
+        height=[-60,-59,-58,-59][(row+k)%4]
+        if k==0 or k==len(rowxs)-1:height=-59
+        course.append((x,z,height))
+        hard.append(setb(x,height,z,"packed_ice" if (row+k)%5==2 else "dark_prismarine"))
+        hard.append(setb(x,height+2,z,"light[level=15]"))
+# Start and finish ledges, visible lamps and submerged directional lighting.
+sx,sz,sy=course[0]
+hard += [fill(ax-1,sz,ax,sz,-61,-61,"prismarine_bricks"),setb(ax,sy,sz,"prismarine_bricks")]
+for u in range(ax,bx+1,4):
+    for v in range(az,bz+1,4):
+        hard.append(setb(u,-70,v,"sea_lantern"))
+for u,v in [(ax-2,az-2),(bx+2,az-2),(ax-2,bz+2),(bx+2,bz+2)]:
+    hard += [fill(u,v,u,v,-60,-55,"prismarine_bricks"),setb(u,-54,v,"sea_lantern")]
+for u,v,face in [(ax,az+2,"east"),(bx,bz-2,"west"),(ax,bz-2,"east"),(bx,az+2,"west")]:
+    hard += [fill(u,v,u,v,-72,-61,f"ladder[facing={face},waterlogged=true]"),setb(u,-60,v,"light[level=15]")]
+# Track every landing, not merely four freely skippable checkpoints.
+# Team progression resets only on the group's total departure; falling sends
+# the individual back to the latest checkpoint, not out of the locked district.
+count=len(course)
+marks={0,count//3,2*count//3,count-1}
+for i,(x,z,y) in enumerate(course):
+    block="emerald_block" if i==count-1 else "gold_block" if i in marks else ("packed_ice" if ((i//len(xs))+(i%len(xs)))%5==2 else "dark_prismarine")
+    hard.append(setb(x,y,z,block))
+put("winter/cistern",get("winter/cistern").strip()+"\n"+"\n".join(hard))
+old=get("winter/trial_tick").splitlines()
+old=[l for l in old if "run function glade:winter/trial_step_" not in l]
+course_tick=[]
+for i,(x,z,y) in enumerate(course):
+    # A landing must be on the intended height and solid block, not in water.
+    sel=f"x={x},y={y+1},z={z},dx=0,dy=0,dz=0"
+    course_tick.append(f"execute if score #trial_lock glade matches 1 if score #course glade matches {i} if entity @a[tag=glade_runner,{sel}] run function glade:winter/course_{i}")
+    cmds=[f"scoreboard players set #course glade {i+1}"]
+    if i in marks:
+        stage=sorted(marks).index(i)+1
+        cmds += [f"scoreboard players set #trial glade {stage}","tellraw @a[tag=glade_runner] "+msg(f"Drowned Temple checkpoint {stage}/4","aqua")]
+        if i==count-1:cmds += [call("winter/trial_open"),"execute if score #keys glade matches 4 run function glade:round/unlock"]
+    put(f"winter/course_{i}",cmds)
+put("winter/trial_tick",old+course_tick)
+put("winter/trial_lock",get("winter/trial_lock").replace("Land on the four marked checkpoints in order.","Follow the illuminated platforms in order. Every landing counts. Reach all four gold/emerald checkpoints.").strip()+"\nscoreboard players set #course glade 0")
+for name in ["round/init","winter/trial_abort"]:
+    put(name,get(name).strip()+"\nscoreboard players set #course glade 0")
+# District arrival titles and occasional localized ambient effects.
+district_tick=[]
+for i,r in enumerate(district_regions):
+    x,z,X,Z=bounds(r);sel=f"x={x},y=-73,z={z},dx={X-x},dy=32,dz={Z-z}";tag=f"glade_district{i}"
+    district_tick += [f"execute as @a[tag=glade_runner,tag=!{tag},{sel}] run title @s subtitle "+msg("Cursed Labyrinth","gray"),f"execute as @a[tag=glade_runner,tag=!{tag},{sel}] run title @s title "+msg(district_names[i],"gold"),f"tag @a[tag=glade_runner,{sel}] add {tag}",f"execute as @a[tag={tag}] unless entity @s[{sel}] run tag @s remove {tag}",f"execute if score #district_audio glade matches 240 as @a[tag=glade_runner,{sel}] at @s run playsound minecraft:{district_sounds[i]} ambient @s ~ ~ ~ .6 .8"]
+put("winter/district_tick",["scoreboard players add #district_audio glade 1"]+district_tick+["execute if score #district_audio glade matches 240.. run scoreboard players set #district_audio glade 0"])
+put("round/init",get("round/init").strip()+"\nscoreboard players set #district_audio glade 0")
+put("round/tick",get("round/tick").strip()+"\n"+call("winter/district_tick"))
+for i in range(0,len(district_build),200):
+    put(f"winter/v24_district_{i//200}",district_build[i:i+200])
+put("winter/v24_districts",[call(f"winter/v24_district_{i//200}") for i in range(0,len(district_build),200)])
+put("build/v21_finish_inner",get("build/v21_finish_inner").strip()+"\n"+call("winter/v24_districts"))
 
 # Translate absolute Y coordinates in all generated Minecraft functions.
 # Existing absolute coordinates are negative Y values; selectors and position triples are covered.
