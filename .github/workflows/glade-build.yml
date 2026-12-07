@@ -73,6 +73,49 @@ jobs:
                   assert f"glade/{name}.class" in files,name
               print("Verified packaged winter assets and classes:", jars[0].name)
           PY
+      - name: Audit source and packaged mod
+        working-directory: project
+        run: |
+          set -euo pipefail
+          mkdir -p security
+          sha256sum ../Glade-source.zip ../upgrade_v21.py build/libs/*.jar > security/SHA256SUMS.txt
+          python3 - <<'PY' | tee security/archive-audit.txt
+          from pathlib import Path
+          import zipfile, re
+          jar=next(p for p in Path("build/libs").glob("*.jar") if not p.name.endswith(("-sources.jar","-javadoc.jar")))
+          with zipfile.ZipFile(jar) as z:
+              assert z.testzip() is None
+              classes=[n for n in z.namelist() if n.endswith(".class")]
+              assert set(classes)=={"glade/Client.class","glade/Glade.class","glade/Hunter.class"}, classes
+              unexpected=[n for n in z.namelist() if re.search(r"\.(exe|dll|so|bat|ps1|sh|jar|zip|vbs|js|msi|scr)$",n,re.I)]
+              assert not unexpected,unexpected
+              needles=[b"java/lang/Runtime",b"java/lang/ProcessBuilder",b"java/net/",b"java/nio/file",b"java/io/File",b"javax/crypto",b"java/lang/reflect",b"java/lang/ClassLoader",b"getenv",b"loadLibrary"]
+              for n in classes:
+                  hits=[x for x in needles if x in z.read(n)]
+                  assert not hits,(n,hits)
+              print("Archive integrity, expected class inventory and targeted API checks passed")
+          PY
+          find src/main/java -type f -name '*.java' -print | sort > security/java-source-inventory.txt
+          gradle --no-daemon dependencies --configuration runtimeClasspath > security/runtime-dependencies.txt
+          git -C .. rev-parse HEAD > security/source-commit.txt
+      - name: Independent antivirus scan
+        working-directory: project
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y clamav
+          sudo systemctl stop clamav-freshclam.service || true
+          sudo freshclam --stdout 2>&1 | tee security/signature-update.txt
+          clamscan --version | tee security/scanner-version.txt
+          clamscan --infected --recursive --scan-archive=yes --max-files=20000 --max-scansize=200M --max-filesize=100M build/libs ../Glade-source.zip 2>&1 | tee security/antivirus-scan.txt
+      - name: Upload security audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-audit-v2.6.1
+          path: project/security/
+          if-no-files-found: warn
       - name: Headless Minecraft command-loading smoke test
         working-directory: project
         timeout-minutes: 20
