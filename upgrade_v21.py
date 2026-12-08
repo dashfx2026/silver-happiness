@@ -3310,6 +3310,89 @@ for i,(a,b) in enumerate(chosen62):
 put("loot/refill",refresh65)
 put("horror/population65",get("horror/population65").strip()+"\n"+call("loot/refill"))
 
+# v2.6.5 phase C: compact original ceremony typography.
+# A custom bitmap face replaces vanilla's oversized title glyphs without
+# changing the player's global GUI scale. The face is authored here, not copied.
+glyph65={
+"A":["010","101","111","101","101"],"B":["110","101","110","101","110"],
+"C":["011","100","100","100","011"],"D":["110","101","101","101","110"],
+"E":["111","100","110","100","111"],"F":["111","100","110","100","100"],
+"G":["011","100","101","101","011"],"H":["101","101","111","101","101"],
+"I":["111","010","010","010","111"],"J":["001","001","001","101","010"],
+"K":["101","101","110","101","101"],"L":["100","100","100","100","111"],
+"M":["101","111","111","101","101"],"N":["110","101","101","101","101"],
+"O":["010","101","101","101","010"],"P":["110","101","110","100","100"],
+"Q":["010","101","101","111","011"],"R":["110","101","110","101","101"],
+"S":["011","100","010","001","110"],"T":["111","010","010","010","010"],
+"U":["101","101","101","101","111"],"V":["101","101","101","101","010"],
+"W":["101","101","111","111","101"],"X":["101","101","010","101","101"],
+"Y":["101","101","010","010","010"],"Z":["111","001","010","100","111"],
+"0":["111","101","101","101","111"],"1":["010","110","010","010","111"],
+"2":["110","001","010","100","111"],"3":["110","001","010","001","110"],
+"4":["101","101","111","001","001"],"5":["111","100","110","001","110"],
+"6":["011","100","110","101","010"],"7":["111","001","010","010","010"],
+"8":["010","101","010","101","010"],"9":["010","101","011","001","110"],
+"?":["110","001","010","000","010"],"!":["010","010","010","000","010"],
+"+":["000","010","111","010","000"],"'":["010","010","000","000","000"],
+",":["000","000","000","010","100"],".":["000","000","000","000","010"],
+":":["000","010","000","010","000"],"-":["000","000","111","000","000"]}
+chars65="".join(glyph65)
+# 3x5 glyphs with a transparent separator column. Title renderer magnifies
+# them, but their total width is less than half of vanilla title typography.
+w65=len(chars65)*4;h65=5;pixels65=bytearray(w65*h65*4)
+for i,c in enumerate(chars65):
+    for y,row in enumerate(glyph65[c]):
+        for x,on in enumerate(row):
+            if on=="1":
+                p65=(y*w65+i*4+x)*4;pixels65[p65:p65+4]=bytes([255,255,255,255])
+fonttex65=assets/"textures/font/ceremony.png";fonttex65.parent.mkdir(parents=True,exist_ok=True)
+raw65=b"".join(b"\0"+bytes(pixels65[y*w65*4:(y+1)*w65*4]) for y in range(h65))
+fonttex65.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w65,h65,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw65))+chunk(b"IEND",b""))
+font65=assets/"font/ceremony.json";font65.parent.mkdir(parents=True,exist_ok=True)
+font65.write_text(json.dumps({"providers":[{"type":"space","advances":{" ":2}},{"type":"bitmap","file":"glade:font/ceremony.png","height":5,"ascent":5,"chars":[chars65]}]}))
+# Short, readable on-screen labels; full descriptions go to chat.
+def ceremony65(label,color="gold"):
+    label=label.upper()
+    assert all(c in glyph65 or c==" " for c in label),label
+    assert len(label)<=25,label
+    return json.dumps({"text":label,"font":"glade:ceremony","color":color})
+roles65={1:("HUNT COMPLETE","THE GLADE"),100:("CREATED BY","dashfx_"),180:("PRODUCED BY","dashfx_"),260:("DIRECTED BY","dashfx_"),340:("WORLD DESIGN","dashfx_"),420:("EXECUTIVE PRODUCER","dashfx_"),500:("BAD DECISIONS DEPT","dashfx_"),580:("HUMAN RESOURCES","dashfx_"),1500:("THANK YOU","A dashfx_ production."),1900:("200+ FOLLOWERS","Thank you for the support!"),2000:("HAPPY HOLIDAYS!","From dashfx_ and THE LOOP")}
+for t,(head,sub) in roles65.items():
+    put(f"finale/slide_{t}",["title @a[tag=g63_roster] subtitle "+msg(sub,"white"),"title @a[tag=g63_roster] title "+ceremony65(head,"green" if t==2000 else "gold"),sound("block.note_block.chime","@a[tag=g63_roster]",.7,1)])
+awards65=[
+("award_0","THE NAUGHTY LIST","Most deaths","Even Krampus started feeling bad."),
+("award_1","SANTAS PUNCHING BAG","Most damage taken","You really took one for the team."),
+("award_2","VIOLENT NIGHT","Most damage dealt","Silent night was never an option."),
+("award_3","DASHING IN THE SNOW","Longest walk (cm)","Did you get your steps in?"),
+("award_4","SLEIGH CRASH","Longest fall (cm)","Reindeer not included."),
+("award_5","PRESENT INSPECTOR","Most barrel openings","Santa noticed the missing gifts."),
+("award_6","CHRISTMAS MIRACLE","Fewest deaths","Somehow still on the nice list."),
+("extra_0","KRAMPUS NIGHTMARE","Most monsters killed","Even the monsters checked under their beds."),
+("extra_1","THE GIFT GOBLIN","Most unique caches","Sharing is apparently optional."),
+("extra_2","NORTH POLE EMPLOYEE","Most relay assists","Employee of the month. No paid time off."),
+("order_0","SLEIGH SPEEDRUNNER","First to finish","Rudolph could not keep up."),
+("order_1","FASHIONABLY FROZEN","Last to finish","At least you made an entrance.")]
+for suffix,heading,metric,joke in awards65:
+    n="finale/"+suffix
+    # Keep existing ranking and frozen-stat logic; replace only presentation.
+    logic=[l for l in get(n).splitlines() if "title @a" not in l and "tellraw @a" not in l]
+    cond="if entity @a[tag=g63_award]"
+    # Skip zero-value high awards; allow legitimate zero-death low awards.
+    if suffix not in ("award_6","order_0","order_1"):cond+=" if score #g63_best glade matches 1.."
+    logic += [
+        f"execute {cond} run title @a[tag=g63_roster] subtitle "+msg(metric,"aqua"),
+        f"execute {cond} run title @a[tag=g63_roster] title "+ceremony65(heading),
+        f"execute {cond} run tellraw @a[tag=g63_roster] "+msg(heading+" | "+metric,"gold"),
+        f"execute {cond} as @a[tag=g63_award,tag=!glade_host] run tellraw @a[tag=g63_roster] "+json.dumps([{"selector":"@s","color":"white"},{"text":" — ","color":"gray"},{"score":{"name":"#g63_best","objective":"glade"},"color":"aqua"}]),
+        f"execute {cond} if entity @a[tag=g63_award,tag=glade_host] run tellraw @a[tag=g63_roster] "+json.dumps([{"text":"dashfx_ — ","color":"white"},{"score":{"name":"#g63_best","objective":"glade"},"color":"aqua"}]),
+        f"execute {cond} run tellraw @a[tag=g63_roster] "+msg(joke,"gray"),
+        f"execute {cond} run "+sound("block.note_block.chime","@a[tag=g63_roster]",.7,1)]
+    put(n,logic)
+# Preserve award timing, palette and final return, but compact the return title.
+put("finale/return",get("finale/return").replace(msg("Try Again?","red"),ceremony65("TRY AGAIN?","red")))
+# Keep the literal mixed-case phrase for existing smoke test and chat readability.
+put("finale/return",get("finale/return").replace("tag @a remove g63_roster","tellraw @a[tag=g63_roster] "+msg("Try Again?","red")+"\ntag @a remove g63_roster"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
