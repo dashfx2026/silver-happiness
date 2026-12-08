@@ -3007,6 +3007,91 @@ for n,*_ in new64:
         assert (assets/f"geckolib/{kind64}/entity/{n}.{suffix64}.json").exists()
     assert (assets/f"textures/entity/{n}.png").exists()
 
+# v2.6.4 phase D: native 26.1 API compatibility and combat behavior.
+p=java/"Hunter.java";j=p.read_text().replace("getTags().contains(","entityTags().contains(")
+# Stop all direct melee damage against completed players and staged hunters.
+needle64="if (!hasLineOfSight(target)) return false;"
+assert needle64 in j
+j=j.replace(needle64,needle64+"\n  if (target.entityTags().contains(\"g63_done\") || entityTags().contains(\"g64_wait\")) return false;")
+# Imp: short forward hop only while grounded and pursuing visible prey.
+needle64="  super.tick();"
+assert needle64 in j
+j=j.replace(needle64,needle64+'''
+  if (level() instanceof ServerLevel && !entityTags().contains("g64_wait") && getType()==Glade.IMP.get() && onGround() && tickCount%45==0 && getTarget()!=null && hasLineOfSight(getTarget()) && distanceToSqr(getTarget())>4 && distanceToSqr(getTarget())<36) {
+   var hop=getTarget().position().subtract(position());
+   var horizontal=new net.minecraft.world.phys.Vec3(hop.x,0,hop.z).normalize().scale(.34);
+   setDeltaMovement(horizontal.x,.30,horizontal.z);
+  }
+''',1)
+# Limit nonaquatic flight relative to the target and the arena's roofline.
+# Final world floor is -45; standard wall top is approximately -33.
+needle64="    var offset=prey.position().add(0,aquatic?0.6:1.1,0).subtract(position());"
+assert needle64 in j
+j=j.replace(needle64,'''    double desiredY=aquatic?prey.getY()+.6:Math.min(prey.getY()+2.2,Math.min(prey.getY()+5.0,-35.5));
+    var offset=new net.minecraft.world.phys.Vec3(prey.getX()-getX(),desiredY-getY(),prey.getZ()-getZ());''')
+needle64="    if (winterLevel.noCollision(this,getBoundingBox().move(step))) setDeltaMovement(step);"
+assert needle64 in j
+j=j.replace(needle64,'''    if (!aquatic) {
+     double cap=Math.min(prey.getY()+5.0,-35.5);
+     double dy=Math.max(-.35,Math.min(.35,step.y));
+     if(getY()>cap)dy=-.35;
+     else dy=Math.min(dy,cap-getY());
+     step=new net.minecraft.world.phys.Vec3(step.x,dy,step.z);
+    }
+'''+needle64)
+# A visible ranged pulse from the Sovereign, only against its visible active target.
+needle64="    if (best<4 && tickCount%24==0) doHurtTarget(winterLevel,prey);"
+assert needle64 in j
+j=j.replace(needle64,'''    if (getType()==Glade.DREAD_SOVEREIGN.get() && best>=16 && best<=144 && tickCount%90==0 && hasLineOfSight(prey)){
+     var start=position().add(0,1.2,0);
+     var end=prey.getEyePosition();
+     for(int i=0;i<=16;i++){
+      var at=start.add(end.subtract(start).scale(i/16.0));
+      winterLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.SOUL_FIRE_FLAME,at.x,at.y,at.z,2,.08,.08,.08,0);
+     }
+     prey.hurtServer(winterLevel,damageSources().mobAttack(this),5.0f);
+     triggerAnim("motion","strike");
+    }
+'''+needle64)
+p.write_text(j)
+# Dedicated side basin preserves the Lurker's water-only movement.
+# It is outside the walking lane and does not impose an extra objective.
+put("finale/bridge_pool",[
+    fill(263,109,271,116,-50,-50,"packed_ice"),
+    fill(263,109,271,116,-49,-45,"water"),
+    fill(263,109,271,109,-49,-45,"glass"),
+    fill(263,116,271,116,-49,-45,"glass"),
+    fill(263,110,263,115,-49,-45,"glass"),
+    fill(271,110,271,115,-49,-45,"glass")
+])
+put("build/ring_finish",get("build/ring_finish").replace("scoreboard players set #ready glade 1",call("finale/bridge_pool")+"\nscoreboard players set #ready glade 1"))
+put("finale/bridge_stage",get("finale/bridge_stage").strip()+"\n"+'summon glade:lurker 267.5 -47 112.5 {Tags:["glade_mob","g64_bridge","g64_wait"],NoAI:1b,PersistenceRequired:1b}')
+# Bridge Lurker uses the dedicated basin bounds, not the original Drowned Temple.
+p=java/"Hunter.java";j=p.read_text()
+needle64="    if (aquatic && (candidate.getX()<"
+lines64=j.splitlines()
+found64=0
+for i,l in enumerate(lines64):
+    if needle64 in l:
+        condition=l.split("if (aquatic && (",1)[1].rsplit(")) continue;",1)[0]
+        lines64[i]="    if (aquatic && (entityTags().contains(\"g64_bridge\") ? (candidate.getX()<264 || candidate.getX()>271 || candidate.getZ()<110 || candidate.getZ()>116) : ("+condition+"))) continue;"
+        found64+=1
+assert found64==1,found64
+j="\n".join(lines64)+"\n"
+# Keep its attack confined to the same pool.
+lines64=j.splitlines()
+for i,l in enumerate(lines64):
+    if "if(victim.getX()<" in l and "continue;" in l:
+        cond=l.strip()[3:].rsplit(")continue;",1)[0]
+        lines64[i]="       if(entityTags().contains(\"g64_bridge\") ? (victim.getX()<264 || victim.getX()>271 || victim.getZ()<110 || victim.getZ()>116) : ("+cond+"))continue;"
+p.write_text("\n".join(lines64)+"\n")
+# Add the new ground and flying types to normal hunt escalation as well.
+esc64=get("horror/escalate").splitlines()
+for i,(n,*_) in enumerate(new64):
+    x,z=center(sorted(outer)[(i*137+63)%len(outer)])
+    esc64.append(f'execute if score #v24_elapsed glade matches {4800+i*1800} if score #hunt glade matches 1 if score #v24_population glade matches ..29 run summon glade:{n} {x+.5} -44 {z+.5} {{Tags:["glade_mob","glade_patrol"],PersistenceRequired:1b}}')
+put("horror/escalate",esc64)
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
