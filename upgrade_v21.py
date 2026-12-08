@@ -3124,6 +3124,76 @@ put("finale/award_0",get("finale/award_0").strip()+"\nexecute if score #g63_best
 put("finale/bridge_stage",get("finale/bridge_stage").replace("NoAI:1b,PersistenceRequired","NoAI:1b,NoGravity:1b,PersistenceRequired"))
 put("finale/bridge_release",get("finale/bridge_release").replace("{NoAI:0b}","{NoAI:0b,NoGravity:0b}"))
 
+# v2.6.5 phase A: independent, monotonic final encounter state.
+# Use guarded entry functions and unconditionally set the latch before spawning.
+# State 0 = dormant, 1 = waiting, 2 = released, 3 = ended.
+put("finale/bridge_stage",[
+    "execute unless score #keys glade matches 4 run return 0",
+    "execute if score #stand65 glade matches 1.. run return 0",
+    "scoreboard players set #stand65 glade 1",
+    "scoreboard players set #stand64 glade 1",
+    "forceload add 253 96 347 111",
+    "forceload add 288 80 335 95",
+    "forceload add 288 112 335 127",
+    call("finale/bridge_spawn_once")
+])
+formation65=[
+ ("griever",258,104),("stalker",264,106),("hollow",275,104),
+ ("krampus",292,105),("imp",298,101),("frost_revenant",309,107),
+ ("abyssal_maw",331,105),("stalker",300,95),("imp",316,115),
+ ("griever",326,99),("hollow",338,108),("krampus",335,95)]
+spawn65=[]
+for kind,x,z in formation65:
+    # Do not summon inside a decorative tree, column or solid terrain.
+    spawn65.append(f'execute if block {x} -44 {z} air if block {x} -43 {z} air unless block {x} -45 {z} air run summon glade:{kind} {x+.5} -44 {z+.5} {{Tags:["glade_mob","g64_bridge","g64_wait"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b}}')
+put("finale/bridge_spawn_once",spawn65)
+release65=get("finale/bridge_release").splitlines()
+put("finale/bridge_release",[
+    "execute unless score #stand65 glade matches 1 run return 0",
+    "scoreboard players set #stand65 glade 2",
+    *release65
+])
+# Escape function may be invoked from relays, trial completion, or direct commands.
+# Independently guard it rather than trusting every caller.
+put("round/escape",[
+    "execute unless score #keys glade matches 4 run return 0",
+    "execute if score #escape glade matches 1.. run return 0",
+    "scoreboard players set #escape glade 1",
+    "tellraw @a[tag=glade_runner] "+msg("The east gate is open. The Final Stand awaits.","gold"),
+    call("finale/bridge_stage")
+])
+rt65=get("round/tick").splitlines()
+rt65=[l for l in rt65 if "run function glade:finale/bridge_release" not in l]
+rt65 += [
+    "execute if score #keys glade matches 4 unless score #stand65 glade matches 1.. run function glade:finale/bridge_stage",
+    "execute if score #stand65 glade matches 1 if entity @a[tag=glade_runner,x=241,y=-49,z=94,dx=22,dy=15,dz=22] run function glade:finale/bridge_release"
+]
+put("round/tick",rt65)
+# Only a new round can clear the latch. Ending a round cannot re-arm the finale.
+put("round/init",get("round/init").strip()+"\nscoreboard players set #stand65 glade 0")
+for n in ["finale/start","stop","round/dawn","round/win"]:
+    put(n,get(n).strip()+"\nscoreboard players set #stand65 glade 3\nkill @e[tag=g64_bridge]")
+# Remove the bridge-only pool; Lurker remains exclusive to its original trial.
+put("build/ring_finish",[l for l in get("build/ring_finish").splitlines() if "function glade:finale/bridge_pool" not in l])
+# Reset old pool geometry when rebuilding an earlier version.
+put("finale/bridge_pool",[
+    fill(263,109,271,116,-49,-45,"air")
+])
+put("build/ring_finish",get("build/ring_finish").replace("scoreboard players set #ready glade 1",call("finale/bridge_pool")+"\nscoreboard players set #ready glade 1"))
+# No repetitive palace-boundary teleport loop: prevent hunters from attacking
+# players in the protected nave, with a modest outward push only at the entrance.
+rt65=get("round/tick").splitlines()
+rt65=[l for l in rt65 if not ("tp @e[tag=glade_mob" in l and "342.5 -44 105.5" in l)]
+put("round/tick",rt65)
+p=java/"Hunter.java";j=p.read_text()
+needle65='if (!hasLineOfSight(target)) return false;'
+assert needle65 in j
+j=j.replace(needle65,needle65+"\n  if (target.getX()>=350 && target.getX()<=393 && target.getZ()>=94 && target.getZ()<=116) return false;")
+j=j.replace("if (!candidate.isAlive() || candidate.isSpectator()", "if (candidate.getX()>=350 && candidate.getX()<=393 && candidate.getZ()>=94 && candidate.getZ()<=116) continue;\n    if (!candidate.isAlive() || candidate.isSpectator()")
+p.write_text(j)
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.6.4-alpha","2.6.5-alpha"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
