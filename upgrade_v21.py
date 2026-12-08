@@ -3092,6 +3092,38 @@ for i,(n,*_) in enumerate(new64):
     esc64.append(f'execute if score #v24_elapsed glade matches {4800+i*1800} if score #hunt glade matches 1 if score #v24_population glade matches ..29 run summon glade:{n} {x+.5} -44 {z+.5} {{Tags:["glade_mob","glade_patrol"],PersistenceRequired:1b}}')
 put("horror/escalate",esc64)
 
+# v2.6.4 integration: 26.1 effect name and concise ceremony presentation.
+p=java/"Hunter.java";j=p.read_text().replace("MobEffects.MOVEMENT_SLOWDOWN","MobEffects.SLOWNESS")
+p.write_text(j)
+# Render the registered host by the creator name; preserve other usernames and ties.
+def award_names64():
+    return [{"selector":"@a[tag=g63_award,tag=!glade_host]","separator":{"text":", "}},{"selector":"@a[tag=g63_award,tag=glade_host]","separator":{"text":", "}}]
+# Use per-winner chat lines to avoid ambiguous separators when a selector is empty.
+for n in [f"finale/award_{i}" for i in range(7)]+[f"finale/extra_{i}" for i in range(3)]+[f"finale/order_{i}" for i in range(2)]:
+    lines=get(n).splitlines()
+    display=[]
+    for l in lines:
+        if " run tellraw " in l or " run title " in l and " subtitle " in l:
+            continue
+        if l.startswith("title ") and " subtitle " in l:continue
+        display.append(l)
+    # Conditional host-only versus other-only subtitle; ties are detailed in chat.
+    display += [
+        "execute if entity @a[tag=g63_award,tag=glade_host] run title @a[tag=g63_roster] subtitle "+msg("dashfx_","white"),
+        "execute unless entity @a[tag=g63_award,tag=glade_host] if entity @a[tag=g63_award] run title @a[tag=g63_roster] subtitle "+json.dumps({"selector":"@a[tag=g63_award]"}),
+        "execute as @a[tag=g63_award,tag=!glade_host] run tellraw @a[tag=g63_roster] "+json.dumps([{"selector":"@s"},{"text":" — "},{"score":{"name":"#g63_best","objective":"glade"}}]),
+        "execute if entity @a[tag=g63_award,tag=glade_host] run tellraw @a[tag=g63_roster] "+json.dumps([{"text":"dashfx_ — "},{"score":{"name":"#g63_best","objective":"glade"}}])
+    ]
+    # Send subtitles before the title, ensuring the displayed title uses the current subtitle.
+    title64=[l for l in display if " title " in l and " subtitle " not in l and "title @a" in l]
+    display=[l for l in display if l not in title64]+title64
+    put(n,display)
+# Keep the special death award's requested flavor.
+put("finale/award_0",get("finale/award_0").strip()+"\nexecute if score #g63_best glade matches 1.. run tellraw @a[tag=g63_roster] "+msg("The Unfortunate Soul — At least you were consistent.","gold"))
+# Explicitly protect staged mobs against gravity until the formation is released.
+put("finale/bridge_stage",get("finale/bridge_stage").replace("NoAI:1b,PersistenceRequired","NoAI:1b,NoGravity:1b,PersistenceRequired"))
+put("finale/bridge_release",get("finale/bridge_release").replace("{NoAI:0b}","{NoAI:0b,NoGravity:0b}"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
