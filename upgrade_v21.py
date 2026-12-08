@@ -2771,6 +2771,48 @@ for k in walkkeys:
             a["bones"][b["name"]]={"rotation":{"0.0":[3,0,-2],"0.36":[3,0,2],"0.72":[3,0,-2]}}
 ap.write_text(json.dumps(ha))
 
+# v2.6.4 phase A: remove the voluntary redstone abort pad and scope
+# trial instructions to individual participants, once per round.
+cistern64=get("winter/cistern").splitlines()
+# Identify the exact generated pad command from the original course coordinates.
+px64,pz64,py64=course[0]
+pad64=elevate(setb(px64-2,py64,pz64,"redstone_block"))
+assert cistern64.count(pad64)==1, ("aquatic abort pad",pad64)
+# Clear only the old pad, including when rebuilding a previously generated world.
+put("winter/cistern",[("execute if block "+ " ".join(pad64.split()[1:4])+" redstone_block run "+" ".join(pad64.split()[:-1])+" air") if l==pad64 else l for l in cistern64])
+tt64=get("winter/trial_tick").splitlines()
+abort64=[l for l in tt64 if "redstone_block" in l and "winter/trial_abort" in l]
+assert len(abort64)==1,abort64
+put("winter/trial_lock",[l for l in get("winter/trial_lock").splitlines() if not ("title @a" in l or "tellraw @a" in l)])
+put("winter/trial_instructions",[
+    "tag @s add g64_aquatic_seen",
+    "title @s title "+msg("AQUATIC TRIAL","aqua"),
+    "tellraw @s "+msg("Reach the four marked checkpoints in order to reopen the gates.","yellow")
+])
+put("winter/trial_tick",[l for l in tt64 if l not in abort64]+[
+    elevate(f"execute if score #trial_lock glade matches 1 as @a[tag=glade_runner,tag=!g64_aquatic_seen,{district}] run function glade:winter/trial_instructions")
+])
+put("round/init",get("round/init").strip()+"\ntag @a remove g64_aquatic_seen")
+# Preserve automatic recovery when the district is empty; only the pad is removed.
+
+# Shorten ceremony headings and keep numerical details in chat.
+short64=["Most Deaths","Most Damage Taken","Most Damage Dealt","Longest Walk","Longest Fall","Most Barrels","Fewest Deaths"]
+for i,label in enumerate(short64):
+    n=f"finale/award_{i}"
+    lines=get(n).splitlines()
+    put(n,[l.split(" run title ")[0]+" run title @a[tag=g63_roster] title "+msg(label,"gold") if " run title " in l and " title " in l.split(" run title ",1)[1] else l for l in lines])
+for i,label in enumerate(["Most Kills","Most Caches","Most Relays"]):
+    n=f"finale/extra_{i}"
+    lines=get(n).splitlines()
+    put(n,[l.split(" run title ")[0]+" run title @a[tag=g63_roster] title "+msg(label,"gold") if " run title " in l and " title " in l.split(" run title ",1)[1] else l for l in lines])
+put("finale/slide_1900",["title @a[tag=g63_roster] subtitle "+msg("Thank you for all the support!","white"),"title @a[tag=g63_roster] title "+msg("200+ FOLLOWERS","gold")])
+put("finale/slide_2000",["title @a[tag=g63_roster] subtitle "+msg("From dashfx_ and THE LOOP","white"),"title @a[tag=g63_roster] title "+msg("Happy Holidays!","green")])
+ft64=get("finale/tick").replace("matches 1890..","matches 2100..")
+put("finale/tick",ft64.strip()+"\nexecute if score #g63_clock glade matches 1900 run function glade:finale/slide_1900\nexecute if score #g63_clock glade matches 2000 run function glade:finale/slide_2000")
+# Keep candidate version separate until the complete finale passes runtime checks.
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.6.3-alpha","2.6.4-alpha"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
