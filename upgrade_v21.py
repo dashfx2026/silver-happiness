@@ -2868,6 +2868,145 @@ j=j.replace("!candidate.isAlive() || candidate.isSpectator() || candidate.isCrea
 j=j.replace("!victim.isAlive() || victim.isCreative() || victim.isSpectator()","!victim.isAlive() || victim.isCreative() || victim.isSpectator() || victim.getTags().contains(\"g63_done\")")
 p.write_text(j)
 
+# v2.6.4 phase C: register four original native hunters.
+new64=[
+ ("imp","The Imp",.75,1.65,28,.39,4,46,.05),
+ ("frost_revenant","The Frost Revenant",1.25,1.65,48,.36,6,48,.25),
+ ("dread_sovereign","The Dread Sovereign",1.2,2.6,62,.28,8,48,.35),
+ ("abyssal_maw","The Abyssal Maw",1.65,2.0,92,.22,14,40,.8)]
+p=java/"Glade.java";j=p.read_text()
+anchor64=" private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register("
+assert j.count(anchor64)==1
+j=j.replace(anchor64,"".join(f' public static final DeferredHolder<EntityType<?>,EntityType<Hunter>> {n.upper()} = register("{n}",{w}f,{h}f);\n' for n,_,w,h,*_ in new64)+anchor64)
+anchor64="  e.put(HOLLOW.get(),"
+assert j.count(anchor64)==1
+j=j.replace(anchor64,"".join(f"  e.put({n.upper()}.get(),Hunter.stats({hp},{spd},{dmg},{follow},{kb}).build());\n" for n,_,w,h,hp,spd,dmg,follow,kb in new64)+anchor64)
+p.write_text(j)
+p=java/"Client.java";j=p.read_text()
+anchor64="  e.registerEntityRenderer(Glade.HOLLOW.get(),"
+assert j.count(anchor64)==1
+j=j.replace(anchor64,"".join(f"  e.registerEntityRenderer(Glade.{n.upper()}.get(),c->new GeoEntityRenderer<>(c,Glade.{n.upper()}.get()));\n" for n,*_ in new64)+anchor64)
+p.write_text(j)
+# Original articulated voxel geometry with material-specific packed UVs.
+def creature64(name,parts,motion,palette):
+    bones64=[]
+    atlas64=bytearray(512*512*4);u=v=1;rh=0
+    rand64=random.Random("finalstand_"+name)
+    for bn,pivot,parent,cubes in parts:
+        b={"name":bn,"pivot":pivot,"cubes":[]}
+        if parent:b["parent"]=parent
+        for o,sz,mat in cubes:
+            W,H,D=[int(math.ceil(a)) for a in sz]
+            tw=2*(W+D)+2;th=H+D+2
+            if u+tw>=512:u=1;v+=rh+1;rh=0
+            assert v+th<512,(name,"texture atlas")
+            b["cubes"].append({"origin":o,"size":sz,"uv":[u,v]})
+            color=palette[mat]
+            for yy in range(th-1):
+                for xx in range(tw-1):
+                    shade=1.1 if yy<D else .78 if xx<D else 1 if xx<D+W else .9
+                    noise=0 if mat=="glow" else rand64.randint(-12,12)
+                    rgba=[max(0,min(255,int(c*shade+noise))) for c in color]+[255]
+                    offset=((v+yy)*512+u+xx)*4;atlas64[offset:offset+4]=bytes(rgba)
+            u+=tw+1;rh=max(rh,th)
+        bones64.append(b)
+    geo64={"format_version":"1.12.0","minecraft:geometry":[{"description":{"identifier":"geometry."+name,"texture_width":512,"texture_height":512,"visible_bounds_width":8,"visible_bounds_height":6,"visible_bounds_offset":[0,1.5,0]},"bones":bones64}]}
+    (assets/f"geckolib/models/entity/{name}.geo.json").write_text(json.dumps(geo64))
+    anim64={}
+    for action,period,scale in [("idle",2.4,.15),("walk",.65,1),("attack",.65,1.5)]:
+        tracks={}
+        for bn,xyz in motion.items():
+            if action=="attack":
+                keys={"0.0":[0,0,0],".18":[a*scale for a in xyz],".38":[-a*scale for a in xyz],".65":[0,0,0]}
+            else:
+                keys={"0.0":[a*scale for a in xyz],str(period/4):[0,0,0],str(period/2):[-a*scale for a in xyz],str(period*3/4):[0,0,0],str(period):[a*scale for a in xyz]}
+            tracks[bn]={"rotation":keys}
+        anim64[action]={"loop":action!="attack","animation_length":period,"bones":tracks}
+    (assets/f"geckolib/animations/entity/{name}.animation.json").write_text(json.dumps({"format_version":"1.8.0","animations":anim64}))
+    raw=b"".join(b"\0"+bytes(atlas64[y*512*4:(y+1)*512*4]) for y in range(512))
+    (assets/f"textures/entity/{name}.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",512,512,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b""))
+def c64(x,y,z,w,h,d,m="skin"):return ([x,y,z],[w,h,d],m)
+root64=("root",[0,0,0],None,[])
+red64={"skin":(133,39,35),"bone":(56,60,65),"glow":(255,104,42),"shadow":(23,12,17),"plate":(91,26,34)}
+blue64={"skin":(25,48,86),"bone":(160,213,221),"glow":(42,240,255),"shadow":(10,18,38),"plate":(43,102,145)}
+dark64={"skin":(38,43,49),"bone":(106,118,126),"glow":(28,240,230),"shadow":(12,15,22),"plate":(64,78,89)}
+imp64=[root64,("body",[0,10,0],"root",[c64(-4,10,-3,8,9,6),c64(-3,12,-4,6,3,1,"plate")]),("head",[0,19,0],"body",[c64(-4,19,-4,8,7,8),c64(-3,23,-5,2,1,1,"glow"),c64(1,23,-5,2,1,1,"glow"),c64(-5,25,-1,2,5,2,"bone"),c64(3,25,-1,2,5,2,"bone"),c64(-6,29,0,2,2,2,"bone"),c64(4,29,0,2,2,2,"bone")])]
+imotion64={"head":[5,8,0],"body":[4,0,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*5
+    imp64.append((side+"_arm",[x,18,0],"body",[c64(x-1.5,8,-2,3,10,4),c64(x-1.5,6,-2,1,3,2,"bone"),c64(x+.5,6,-2,1,3,2,"bone")]))
+    x=sign*2.5
+    imp64.append((side+"_leg",[x,10,0],"root",[c64(x-1.5,2,-1,3,8,3),c64(x-2,0,-3,4,3,5,"bone")]))
+    x=sign*4
+    imp64.append((side+"_wing",[x,17,3],"body",[c64(x if sign>0 else x-7,13,3,7,6,1,"shadow"),c64(x+5 if sign>0 else x-10,10,3,5,5,1,"bone"),c64(x+2 if sign>0 else x-6,9,3,4,4,1,"plate")]))
+    imotion64.update({side+"_arm":[sign*32,0,0],side+"_leg":[-sign*38,0,0],side+"_wing":[0,sign*32,sign*12]})
+creature64("imp",imp64,imotion64,red64)
+# Quadrupedal silhouettes with independent legs, jaws and tails.
+def beast64(name,heavy):
+    w=8 if heavy else 6;h=10 if heavy else 8;d=20 if heavy else 15
+    b=[root64,("body",[0,13,0],"root",[c64(-w,8,-d//2,2*w,h,d),c64(-w+1,8+h,-d//2+2,2*w-2,3,d-4,"plate")]),("head",[0,14,-d//2],"body",[c64(-w+1,12,-d//2-10,2*w-2,9,11,"plate"),c64(-w+2,17,-d//2-11,3,2,1,"glow"),c64(w-5,17,-d//2-11,3,2,1,"glow")]),("jaw",[0,12,-d//2],"head",[c64(-w+1,8,-d//2-11,2*w-2,4,12,"skin")]+[c64(x,12,-d//2-10,1,3,2,"bone") for x in range(-w+2,w-2,2)])]
+    motion={"jaw":[28 if heavy else 15,0,0],"head":[8,6,0],"body":[3,0,2]}
+    for side,sign in [("left",1),("right",-1)]:
+        for end,z in [("front",-d//2+3),("rear",d//2-4)]:
+            x=sign*(w-1);n=side+"_"+end+"_leg"
+            b.append((n,[x,10,z],"body",[c64(x-2,2,z-2,4,10,4,"bone" if heavy else "skin"),c64(x-3,0,z-4,6,3,6,"plate"),c64(x-2,0,z-5,4,2,1,"glow")]))
+            motion[n]=[sign*(1 if end=="front" else -1)*32,0,0]
+    for i in range(3 if heavy else 5):
+        x=(i-(1 if heavy else 2))*3;n="tail_"+str(i);m=n+"_tip"
+        b.append((n,[x,12,d//2],"body",[c64(x-1.5,10,d//2,3,4,9,"plate")]))
+        b.append((m,[x,12,d//2+8],n,[c64(x-1,11,d//2+8,2,3,7,"glow")]))
+        motion[n]=[8+i*3,(-1)**i*(12+i*4),0];motion[m]=[20,(-1)**i*25,0]
+    for i in range(5):
+        z=-d//2+2+i*3
+        b[1][3].extend([c64(-w-1,9,z,2,h-1,1,"bone"),c64(w-1,9,z,2,h-1,1,"bone"),c64(-1,8+h+2,z,2,3,2,"glow")])
+    creature64(name,b,motion,blue64)
+beast64("frost_revenant",False)
+beast64("abyssal_maw",True)
+sov64=[root64,("body",[0,19,0],"root",[c64(-5,14,-3,10,12,6,"shadow")]+[c64(-6,15+i*3,-4,12,2,7,"bone") for i in range(4)])]
+sm64={"body":[4,0,3]}
+for i,x in enumerate([-8,0,8]):
+    n="head_"+str(i)
+    sov64.append((n,[x,27,0],"body",[c64(x-3,27,-3,6,7,6,"skin"),c64(x-2,30,-4,1,2,1,"glow"),c64(x+1,30,-4,1,2,1,"glow"),c64(x-3,33,0,1,4,2,"bone"),c64(x+2,33,0,1,4,2,"bone")]))
+    sm64[n]=[4+i*2,(-1)**i*16,0]
+for side,sign in [("left",1),("right",-1)]:
+    for i in range(2):
+        x=sign*6;y=23-i*7;n=side+"_arm_"+str(i);m=n+"_forearm"
+        sov64.append((n,[x,y,0],"body",[c64(x-1,y-6,-1,2,7,2,"bone")]))
+        sov64.append((m,[x,y-6,0],n,[c64(x-1,y-12,-1,2,6,2,"plate"),c64(x-2,y-14,-2,4,3,4,"glow")]))
+        sm64[n]=[sign*30,0,sign*25];sm64[m]=[45,0,0]
+for i in range(4):
+    n="spine_"+str(i);y=14-i*3
+    sov64.append((n,[0,y,0],"body" if i==0 else "spine_"+str(i-1),[c64(-1.5,y-3,-1.5,3,3,3,"bone")]))
+    sm64[n]=[5,(-1)**i*10,0]
+creature64("dread_sovereign",sov64,sm64,dark64)
+ll64=json.loads(lang.read_text()) if lang.exists() else {}
+for n,label,*_ in new64:ll64["entity.glade."+n]=label
+lang.parent.mkdir(parents=True,exist_ok=True);lang.write_text(json.dumps(ll64))
+# Add the four new creatures to the staged encounter and existing hunt escalation.
+stage64=get("finale/bridge_stage").splitlines()
+for i,(n,*_) in enumerate(new64):
+    x=282+i*3;z=104+(i%2)*2
+    stage64.append(f'summon glade:{n} {x+.5} {-42 if n=="dread_sovereign" else -44} {z+.5} {{Tags:["glade_mob","g64_bridge","g64_wait"],NoAI:1b,PersistenceRequired:1b}}')
+put("finale/bridge_stage",stage64)
+# Include new types in per-round kill totals.
+for i,(n,*_) in enumerate(new64,6):
+    put("finale/objectives",get("finale/objectives").strip()+f"\nscoreboard objectives add g63_k{i} minecraft.killed:glade.{n}\nscoreboard objectives add g63_bk{i} dummy")
+    put("finale/init",get("finale/init").strip()+f"\nscoreboard players add @a[tag=g63_roster] g63_k{i} 0\nexecute as @a[tag=g63_roster] run scoreboard players operation @s g63_bk{i} = @s g63_k{i}")
+    put("finale/snapshot",get("finale/snapshot").strip()+f"\nscoreboard players operation @s g63_dkill += @s g63_k{i}\nscoreboard players operation @s g63_dkill -= @s g63_bk{i}")
+# Existing ground AI supplies movement, line-of-sight melee and health bars.
+p=java/"Hunter.java";j=p.read_text()
+j=j.replace("getType() == Glade.STALKER.get() && target instanceof Player player && !player.hasEffect(MobEffects.DARKNESS)","getType() == Glade.STALKER.get() && target instanceof Player player && !player.hasEffect(MobEffects.DARKNESS)")
+anchor64="  return hit;"
+assert anchor64 in j
+j=j.replace(anchor64,"  if (hit && getType()==Glade.FROST_REVENANT.get() && target instanceof Player frostTarget && !frostTarget.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)) frostTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,45,0,false,false,true));\n"+anchor64,1)
+# Sovereign uses the existing collision-aware flying controller; ranged behavior is a later pass.
+j=j.replace("getType()==Glade.LURKER.get() || getType()==Glade.ANGEL.get()","getType()==Glade.LURKER.get() || getType()==Glade.ANGEL.get() || getType()==Glade.DREAD_SOVEREIGN.get()")
+p.write_text(j)
+for n,*_ in new64:
+    for kind64,suffix64 in [("models","geo"),("animations","animation")]:
+        assert (assets/f"geckolib/{kind64}/entity/{n}.{suffix64}.json").exists()
+    assert (assets/f"textures/entity/{n}.png").exists()
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
