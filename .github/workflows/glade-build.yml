@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.6.4 gameplay and validate references
+      - name: Generate v2.6.5 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: security-audit-v2.6.4
+          name: security-audit-v2.6.5
           path: project/security/
           if-no-files-found: warn
       - name: Headless Minecraft command-loading smoke test
@@ -313,6 +313,27 @@ jobs:
               check("execute if score #escape glade matches 1")
               rcon("function glade:round/unlock")
               check("execute if score #escape glade matches 1")
+              # Regression: repeated unlock/stage/release calls must never duplicate or re-arm.
+              check("execute if score #stand65 glade matches 1")
+              rcon("execute store result score ci_bridge_count glade if entity @e[tag=g64_bridge]")
+              check("execute if score ci_bridge_count glade matches 7..12")
+              for kind in ("angel","lurker","dread_sovereign"):
+                  check("execute unless entity @e[tag=g64_bridge,type=glade:"+kind+"]")
+              for _ in range(5):
+                  rcon("function glade:round/unlock")
+                  rcon("function glade:round/escape")
+                  rcon("function glade:finale/bridge_stage")
+              rcon("execute store result score ci_bridge_after glade if entity @e[tag=g64_bridge]")
+              check("execute if score ci_bridge_after glade = ci_bridge_count glade")
+              rcon("function glade:finale/bridge_release")
+              check("execute if score #stand65 glade matches 2")
+              for _ in range(5):
+                  rcon("function glade:finale/bridge_release")
+                  rcon("function glade:finale/bridge_stage")
+              check("execute if score #stand65 glade matches 2")
+              check("execute unless entity @e[tag=g64_wait]")
+              rcon("execute store result score ci_bridge_after glade if entity @e[tag=g64_bridge]")
+              check("execute if score ci_bridge_after glade = ci_bridge_count glade")
               # Verify a continuous five-block-wide bridge, with no obstacles
               # at feet or head height, and the sanctuary at its far end.
               for x in range(253,285):
@@ -374,7 +395,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.6.4-Final-Stand
+          name: THE-GLADE-v2.6.5-Naughty-List
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
