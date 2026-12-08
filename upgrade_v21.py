@@ -3194,6 +3194,122 @@ p.write_text(j)
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.6.4-alpha","2.6.5-alpha"))
 
+# v2.6.5 phase B: bounded, player-scaled roaming hunter population.
+# Count loaded roaming hunters separately from scripted encounters and finale.
+# Retire remote roaming hunters when they next load, before they can accumulate.
+roaming65=["griever","stalker","hollow","krampus","imp","frost_revenant","abyssal_maw","dread_sovereign"]
+put("horror/spawn",["difficulty normal","scoreboard players set #spawn65 glade 0",call("winter/encounters"),call("horror/population65"),call("horror/released")])
+put("winter/encounters",[l for l in get("winter/encounters").splitlines() if "summon " not in l and "glade_aquatic" not in l and "glade_krampus" not in l])
+put("horror/escalate",[
+    "scoreboard players add #v24_elapsed glade 1",
+    "scoreboard players remove #horror_wait glade 1",
+    "execute if score #horror_wait glade matches ..0 run function glade:horror/random_event",
+    "execute if score #hunt glade matches 1 run scoreboard players remove #spawn65 glade 1",
+    "execute if score #hunt glade matches 1 if score #spawn65 glade matches ..0 run function glade:horror/population65"
+])
+put("round/init",get("round/init").strip()+"\nscoreboard players set #spawn65 glade 0")
+put("horror/population65",[
+    "scoreboard players set #spawn65 glade 40",
+    "execute store result score #players65 glade if entity @a[tag=glade_runner,gamemode=!spectator,gamemode=!creative]",
+    "scoreboard players set #five65 glade 5",
+    "scoreboard players operation #target65 glade = #players65 glade",
+    "scoreboard players operation #target65 glade *= #five65 glade",
+    "execute if score #target65 glade matches 61.. run scoreboard players set #target65 glade 60",
+    "execute as @e[tag=g65_roamer] at @s unless entity @a[tag=glade_runner,distance=..100] run kill @s",
+    "execute store result score #count65 glade if entity @e[tag=g65_roamer]",
+    "execute if score #count65 glade < #target65 glade as @a[tag=glade_runner,gamemode=!spectator,gamemode=!creative,sort=random,limit=1] at @s run function glade:horror/choose65"
+])
+# Try up to six random offsets around a runner, without forcing chunks.
+# Terrain checks reject blocked cells, unsafe districts and unoccupied chunks.
+put("horror/choose65",[
+    "scoreboard players set #placed65 glade 0",
+    *[f"execute if score #placed65 glade matches 0 run function glade:horror/attempt65" for _ in range(6)]
+])
+offsets65=[(x,z) for x in range(-42,43,7) for z in range(-42,43,7) if 20<=math.hypot(x,z)<=44]
+put("horror/attempt65",[
+    f"execute store result score #offset65 glade run random value 0..{len(offsets65)-1}",
+    *[f"execute if score #offset65 glade matches {i} positioned ~{x} -44 ~{z} run function glade:horror/check65" for i,(x,z) in enumerate(offsets65)]
+])
+# Exclude the entire village and every temporary sanctuary footprint.
+checks65=["execute unless entity @a[tag=glade_runner,distance=..64] run return 0",
+    "execute if entity @a[distance=..16] run return 0",
+    "execute if entity @e[tag=g65_roamer,distance=..6] run return 0",
+    "execute unless block ~ ~ ~ air run return 0",
+    "execute unless block ~ ~1 ~ air run return 0",
+    "execute unless block ~ ~2 ~ air run return 0",
+    "execute if block ~ ~-1 ~ air run return 0",
+    "execute if block ~ ~-1 ~ lava run return 0",
+    "execute if block ~ ~-1 ~ water run return 0"]
+# Position tests use a temporary marker, never the executing player's location.
+checks65 += ["summon minecraft:marker ~ ~ ~ {Tags:[\"g65_spawn_probe\"]}",
+    "execute as @e[type=minecraft:marker,tag=g65_spawn_probe,distance=..1,limit=1] at @s run function glade:horror/validate65",
+    "kill @e[type=minecraft:marker,tag=g65_spawn_probe,distance=..1]"]
+put("horror/check65",checks65)
+validate65=["execute unless entity @s[x=-40,y=-44,z=-40,dx=290,dy=0,dz=290] run return 0",
+    "execute if entity @s[x=77,y=-44,z=77,dx=56,dy=0,dz=56] run return 0",
+    f"execute if entity @s[x={tx-1},y=-44,z={tz-1},dx={TX-tx+2},dy=0,dz={TZ-tz+2}] run return 0"]
+for sh in shelters:
+    x,z,X,Z=bounds(sh)
+    validate65.append(f"execute if entity @s[x={x-2},y=-44,z={z-2},dx={X-x+4},dy=0,dz={Z-z+4}] run return 0")
+validate65 += [f"execute store result score #kind65 glade run random value 0..{len(roaming65)-1}"]
+for i,n in enumerate(roaming65):
+    validate65.append(f'execute if score #kind65 glade matches {i} run summon glade:{n} ~ ~ ~ {{Tags:["glade_mob","g65_roamer"],PersistenceRequired:1b}}')
+validate65 += ["scoreboard players set #placed65 glade 1","effect give @e[tag=g65_roamer,distance=..3] fire_resistance infinite 0 true"]
+put("horror/validate65",validate65)
+# Water breathing plus an explicit submerged spawn pocket fixes suffocation
+# and avoids the original pillar-adjacent spawn point.
+sx65,sz65=ax+5,az+5
+sy65=-53
+put("winter/lurker_spawn",[
+    "execute if score #lurker_spawned glade matches 1 run return 0",
+    "execute if entity @e[tag=glade_aquatic] run return 0",
+    f"execute unless block {sx65} {sy65} {sz65} water run return 0",
+    f"execute unless block {sx65} {sy65+1} {sz65} water run return 0",
+    f'summon glade:lurker {sx65+.5} {sy65} {sz65+.5} {{Tags:["glade_mob","glade_aquatic"],PersistenceRequired:1b,Air:300s}}',
+    "effect give @e[tag=glade_aquatic] water_breathing infinite 0 true",
+    "scoreboard players set #lurker_spawned glade 1"
+])
+put("winter/cistern",get("winter/cistern").strip()+"\n"+fill(sx65-1,sz65-1,sx65+1,sz65+1,sy65-1,sy65+2,"water"))
+put("winter/aquatic_tick",[
+    f"execute as @a[tag=glade_runner,x={ax},y=-56,z={az},dx={bx-ax},dy=12,dz={bz-az}] at @s if block ~ ~ ~ water run effect give @s dolphins_grace 2 0 true",
+    "execute if score #trial_lock glade matches 1 if score #lurker_spawned glade matches 0 run function glade:winter/lurker_spawn",
+    "effect give @e[tag=glade_aquatic] water_breathing 5 0 true",
+    f"execute as @e[tag=glade_aquatic] at @s unless block ~ ~ ~ water run tp @s {sx65+.5} {sy65} {sz65+.5}"
+])
+# Loot tables: a guaranteed supply roll plus a less frequent equipment roll.
+lootroot65=root.parent/"loot_table"
+def entry65(name,weight=1,count=None):
+    e={"type":"minecraft:item","name":"minecraft:"+name,"weight":weight}
+    if count:e["functions"]=[{"function":"minecraft:set_count","count":{"type":"minecraft:uniform","min":count[0],"max":count[1]}}]
+    return e
+def table65(path,pools,kind):
+    f=lootroot65/(path+".json");f.parent.mkdir(parents=True,exist_ok=True)
+    f.write_text(json.dumps({"type":"minecraft:"+kind,"pools":pools}))
+def pool65(items,rolls=1):
+    return {"rolls":rolls,"entries":items}
+common65=[entry65("cooked_beef",5,(3,7)),entry65("cooked_chicken",4,(3,7)),entry65("arrow",5,(8,20)),entry65("baked_potato",4,(4,9)),entry65("golden_apple",2)]
+gear65=[entry65("iron_sword",5),entry65("iron_axe",3),entry65("iron_chestplate",3),entry65("iron_leggings",3),entry65("shield",4),entry65("bow",3),entry65("crossbow",2),entry65("diamond_sword",1),entry65("diamond_chestplate",1),entry65("golden_apple",4,(1,2))]
+table65("chests/winter_supply",[pool65(common65,2),pool65(gear65)],"chest")
+for kind in ["griever","stalker","hollow","krampus","lurker","angel","imp","frost_revenant","dread_sovereign","abyssal_maw"]:
+    rare=kind in ("hollow","krampus","abyssal_maw","dread_sovereign")
+    table65("entities/"+kind,[pool65(common65),pool65(gear65+[{"type":"minecraft:empty","weight":8 if rare else 35}])],"entity")
+# Assign the random loot table to the existing thirty caches without moving them.
+for f in (root/"build").glob("loot62_*.mcfunction"):
+    t=f.read_text()
+    t=re.sub(r'barrel\{Items:.*\}', 'barrel{LootTable:"glade:chests/winter_supply"}',t)
+    f.write_text(t)
+# Refill once per round, only when each cache chunk is loaded, to avoid
+# permanently keeping all cache chunks active or granting repeated loot.
+put("round/init",get("round/init").strip()+"\nscoreboard players add #loot_round65 glade 1")
+refresh65=[]
+for i,(a,b) in enumerate(chosen62):
+    x,z=a*7+3,b*7+3
+    n=f"loot/refill_{i}"
+    put(n,[f'data merge block {x} -44 {z} {{Items:[],LootTable:"glade:chests/winter_supply"}}',f"scoreboard players operation #cache65_{i} glade = #loot_round65 glade"])
+    refresh65.append(f"execute unless score #cache65_{i} glade = #loot_round65 glade if block {x} -44 {z} barrel run function glade:{n}")
+put("loot/refill",refresh65)
+put("horror/population65",get("horror/population65").strip()+"\n"+call("loot/refill"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
