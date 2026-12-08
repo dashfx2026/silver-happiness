@@ -177,6 +177,7 @@ jobs:
                   state=rcon("scoreboard players get #ready glade")
                   if re.search(r"has 1\b",state): break
                   rcon("scoreboard players get #build_stage glade")
+                  rcon("scoreboard players get #build_batch glade")
                   if proc.poll() is not None or time.monotonic()>deadline:
                       raise RuntimeError("Maze setup did not finish: "+state)
                   time.sleep(5)
@@ -321,7 +322,8 @@ jobs:
                       check(f"execute if block {x} -43 {z} minecraft:air")
               check("execute if block 270 -50 95 minecraft:air")
               check("execute if block 312 -44 87 minecraft:blue_ice")
-              check("execute if block 305 -45 105 minecraft:smooth_quartz")
+              check("execute if block 305 -45 105 minecraft:sea_lantern")
+              check("execute if block 306 -45 105 minecraft:smooth_quartz")
               check("execute if block 348 -33 105 minecraft:quartz_bricks")
               check("execute if block 367 -45 105 minecraft:smooth_quartz")
               check("execute if block 367 -44 105 minecraft:air")
