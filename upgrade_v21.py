@@ -2504,6 +2504,11 @@ for z in [87,123]:
     cb(313,-43,z,"sea_lantern")
 # Central arrival remains clear and visible from the bridge.
 cf(285,103,347,107,-44,-42,"air")
+# v2.6.4: illuminated flush extraction mosaic inside the central nave.
+cf(363,101,371,109,-45,-45,"quartz_bricks")
+cf(364,102,370,108,-45,-45,"emerald_block")
+for x,z in [(364,102),(364,108),(370,102),(370,108),(367,105)]:
+    cb(x,-45,z,"sea_lantern")
 # Chunk-local batches are placed after the original sanctuary generation.
 cg63=collections.defaultdict(list)
 for cmd in castle63:
@@ -2812,6 +2817,56 @@ put("finale/tick",ft64.strip()+"\nexecute if score #g63_clock glade matches 1900
 # Keep candidate version separate until the complete finale passes runtime checks.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.6.3-alpha","2.6.4-alpha"))
+
+# v2.6.4 phase B: stage the land-capable hunters on the bridge.
+# The aquatic Lurker retains its water-only contract until a bridge basin is added.
+bridge64=[("griever",258,104),("stalker",263,106),("hollow",268,104),("krampus",273,106),("angel",279,105)]
+stage64=["scoreboard players set #stand64 glade 1",
+    "kill @e[tag=g64_bridge]",
+    "forceload add 253 96 319 111"]
+for kind,x,z in bridge64:
+    stage64.append(f'summon glade:{kind} {x+.5} {-42 if kind=="angel" else -44} {z+.5} {{Tags:["glade_mob","g64_bridge","g64_wait"],NoAI:1b,PersistenceRequired:1b}}')
+put("finale/bridge_stage",stage64)
+put("finale/bridge_release",[
+    "scoreboard players set #stand64 glade 2",
+    "execute as @e[tag=g64_wait] run data merge entity @s {NoAI:0b}",
+    "tag @e[tag=g64_wait] remove g64_wait",
+    "title @a[tag=glade_runner] subtitle "+msg("Fight through or run.","red"),
+    "title @a[tag=glade_runner] title "+msg("THE FINAL STAND","dark_red"),
+    sound("entity.warden.roar","@a[tag=glade_runner]",1,.65),
+    sound("music.dragon","@a[tag=glade_runner]",.85,1)
+])
+put("round/escape",get("round/escape").strip()+"\n"+call("finale/bridge_stage"))
+put("round/init",get("round/init").strip()+"\nscoreboard players set #stand64 glade 0\nkill @e[tag=g64_bridge]")
+# Protect the palace itself; formal extraction requires standing on the mosaic.
+palace64="x=350,y=-44,z=94,dx=42,dy=22,dz=22"
+extract64="x=364,y=-44,z=102,dx=6,dy=3,dz=6"
+rt64=get("round/tick").splitlines()
+finish64=[l for l in rt64 if "run function glade:finale/finish" in l]
+assert len(finish64)==1,finish64
+rt64=[l for l in rt64 if l not in finish64]
+quorum64=next(i for i,l in enumerate(rt64) if "run function glade:finale/start" in l)
+rt64[quorum64:quorum64]=[
+    "execute if score #stand64 glade matches 1 if entity @a[tag=glade_runner,x=247,y=-49,z=98,dx=12,dy=14,dz=14] run function glade:finale/bridge_release",
+    f"execute if score #escape glade matches 1 run effect give @a[tag=glade_runner,{palace64}] resistance 2 4 true",
+    f"execute if score #escape glade matches 1 run tp @e[tag=glade_mob,{palace64}] 342.5 -44 105.5",
+    "execute if score #escape glade matches 1 positioned 367 -43 105 if entity @a[tag=glade_runner,distance=..30] run particle minecraft:end_rod ~ ~ ~ 3 .8 3 .02 8 normal @a[distance=..30]",
+    f"execute if score #escape glade matches 1 as @a[tag=glade_runner,tag=g63_roster,{extract64}] run function glade:finale/finish"
+]
+put("round/tick",rt64)
+put("finale/start",get("finale/start").strip()+"\nscoreboard players set #stand64 glade 0")
+put("stop",get("stop").strip()+"\nscoreboard players set #stand64 glade 0\nkill @e[tag=g64_bridge]")
+# The extraction floor spans two chunks; keep the nave loaded after setup.
+put("build/ring_finish",get("build/ring_finish").replace("scoreboard players set #ready glade 1","forceload add 352 96 383 111\nscoreboard players set #ready glade 1"))
+# Native flight ignores vanilla NoAI, so explicitly stop custom pursuit while staged.
+p=java/"Hunter.java";j=p.read_text()
+needle="  super.tick();"
+assert needle in j
+j=j.replace(needle,needle+"\n  if (level() instanceof ServerLevel && getTags().contains(\"g64_wait\")) { setDeltaMovement(0,0,0); return; }",1)
+# Finished players are no longer eligible for native flying pursuit or spines.
+j=j.replace("!candidate.isAlive() || candidate.isSpectator() || candidate.isCreative()","!candidate.isAlive() || candidate.isSpectator() || candidate.isCreative() || candidate.getTags().contains(\"g63_done\")")
+j=j.replace("!victim.isAlive() || victim.isCreative() || victim.isSpectator()","!victim.isAlive() || victim.isCreative() || victim.isSpectator() || victim.getTags().contains(\"g63_done\")")
+p.write_text(j)
 
 # Static checks.
 for f in root.rglob("*.mcfunction"):
