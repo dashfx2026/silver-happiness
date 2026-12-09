@@ -4230,6 +4230,58 @@ data68["pools"].append({"rolls":1,"conditions":[{"condition":"minecraft:random_c
 loot68.write_text(json.dumps(data68))
 assert len(torchcolors68)==len({color for _,color in torchcolors68})==12
 
+# v2.6.8 phase D2: native standing and wall torch variants.
+p=java/"Glade.java";j=p.read_text()
+anchor68=" private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register("
+assert anchor68 in j
+reg68=[
+' private static final DeferredRegister.Blocks TRAIL_BLOCKS = DeferredRegister.createBlocks("glade");',
+' private static final DeferredRegister.Items TRAIL_ITEMS = DeferredRegister.createItems("glade");']
+for name,color in torchcolors68:
+    key=name.lower()+"_torch";field=key.upper()
+    reg68 += [
+      f' public static final net.neoforged.neoforge.registries.DeferredBlock<net.minecraft.world.level.block.TorchBlock> {field} = TRAIL_BLOCKS.registerBlock("{key}",p->new net.minecraft.world.level.block.TorchBlock(net.minecraft.core.particles.ParticleTypes.FLAME,p),net.minecraft.world.level.block.state.BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.TORCH));',
+      f' public static final net.neoforged.neoforge.registries.DeferredBlock<net.minecraft.world.level.block.WallTorchBlock> WALL_{field} = TRAIL_BLOCKS.registerBlock("wall_{key}",p->new net.minecraft.world.level.block.WallTorchBlock(net.minecraft.core.particles.ParticleTypes.FLAME,p),net.minecraft.world.level.block.state.BlockBehaviour.Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.WALL_TORCH).overrideLootTable(java.util.Optional.of(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE,net.minecraft.resources.Identifier.fromNamespaceAndPath("glade","blocks/{key}")))));',
+      f' public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.StandingAndWallBlockItem> ITEM_{field} = TRAIL_ITEMS.registerItem("{key}",p->new net.minecraft.world.item.StandingAndWallBlockItem({field}.get(),WALL_{field}.get(),p,net.minecraft.core.Direction.DOWN));']
+j=j.replace(anchor68,"\n".join(reg68)+"\n"+anchor68)
+assert "bus.addListener(this::attributes);" in j
+j=j.replace("bus.addListener(this::attributes);","TRAIL_BLOCKS.register(bus); TRAIL_ITEMS.register(bus); bus.addListener(this::attributes);")
+p.write_text(j)
+def json68(path,data):
+    path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(data))
+for name,color in torchcolors68:
+    key=name.lower()+"_torch";rgb=tuple(int(color[i:i+2],16) for i in (1,3,5))
+    # Pixel-art colored flame with bright core, brown handle and dark rim.
+    pix=bytearray(16*16*4)
+    for y in range(16):
+        for x in range(16):
+            rgba=None
+            if y>=6 and x in (7,8):rgba=(103+(x-7)*36,65+(x-7)*18,35,255)
+            if y in (3,4,5,6) and 6<=x<=9:rgba=(*rgb,255)
+            if y in (1,2) and x in (7,8):rgba=(*rgb,255)
+            if y==0 and x==7:rgba=(*rgb,255)
+            if y in (3,4) and x in (7,8):rgba=(*(min(255,int(c*.4+153)) for c in rgb),255)
+            if rgba:pix[(y*16+x)*4:(y*16+x)*4+4]=bytes(rgba)
+    tex=assets/f"textures/block/{key}.png";tex.parent.mkdir(parents=True,exist_ok=True)
+    scan=b"".join(b"\0"+bytes(pix[y*64:(y+1)*64]) for y in range(16))
+    tex.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",16,16,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(scan))+chunk(b"IEND",b""))
+    json68(assets/f"models/block/{key}.json",{"parent":"minecraft:block/template_torch","textures":{"torch":"glade:block/"+key},"render_type":"minecraft:cutout"})
+    json68(assets/f"models/block/wall_{key}.json",{"parent":"minecraft:block/template_torch_wall","textures":{"torch":"glade:block/"+key},"render_type":"minecraft:cutout"})
+    json68(assets/f"blockstates/{key}.json",{"variants":{"":{"model":"glade:block/"+key}}})
+    json68(assets/f"blockstates/wall_{key}.json",{"variants":{"facing="+face:{"model":"glade:block/wall_"+key,"y":rot} for face,rot in (("east",0),("south",90),("west",180),("north",270))}})
+    json68(assets/f"models/item/{key}.json",{"parent":"minecraft:item/generated","textures":{"layer0":"glade:block/"+key}})
+    json68(assets/f"items/{key}.json",{"model":{"type":"minecraft:model","model":"glade:item/"+key}})
+    json68(lootroot65/f"blocks/{key}.json",{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"glade:"+key}]}]})
+    json68(lootroot65/f"blocks/wall_{key}.json",{"type":"minecraft:block","pools":[{"rolls":1,"entries":[{"type":"minecraft:item","name":"glade:"+key}]}]})
+    ll64=json.loads(lang.read_text())
+    ll64["block.glade."+key]=name+" Trail Torch";ll64["block.glade.wall_"+key]=name+" Trail Torch"
+    lang.write_text(json.dumps(ll64))
+# Use the assigned native item for the starting stack. Conversion of cache
+# torches and death preservation are implemented in the next integration pass.
+assign68=get("torch/assign").splitlines()
+idx68=assign68.index("give @s minecraft:torch 32")
+assign68[idx68:idx68+1]=[f"execute if score @s g68_color matches {i} run give @s glade:{name.lower()}_torch 32" for i,(name,color) in enumerate(torchcolors68,1)]
+put("torch/assign",assign68)
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
