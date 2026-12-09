@@ -3625,6 +3625,93 @@ p.write_text(j)
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.6.5-alpha","2.6.6-alpha"))
 
+# v2.6.6 phase B: independent fox-spirit and skeletal crocodilian rigs.
+# Each model uses distinct materials, independent articulated limbs and attack tracks.
+frost66={"skin":(158,217,245),"bone":(234,249,255),"glow":(125,249,255),"shadow":(45,91,122),"plate":(92,157,193)}
+maw66={"skin":(52,69,76),"bone":(168,182,190),"glow":(0,191,165),"shadow":(35,28,31),"plate":(122,31,31)}
+f66=[root64,
+ ("body",[0,15,0],"root",[c64(-4,13,-7,8,6,15),c64(-3,12,-5,6,2,10,"bone"),c64(-5,14,-9,10,8,5,"bone")]),
+ ("neck",[0,18,-7],"body",[c64(-3,17,-10,6,6,5),c64(-4,15,-11,8,5,4,"bone")]),
+ ("head",[0,22,-10],"neck",[c64(-3.5,21,-14,7,6,7),c64(-2,21,-19,4,3,6,"bone"),c64(-1,23,-20,2,2,1,"shadow"),c64(-4,24,-15,1,1,3,"glow"),c64(3,24,-15,1,1,3,"glow")])]
+fm66={"body":[3,0,2],"neck":[-4,0,0],"head":[4,6,0]}
+for sign,side in [(1,"left"),(-1,"right")]:
+    x=sign*2.5
+    f66.append((side+"_ear",[x,26,-10],"head",[c64(x-1.5,26,-11,3,5,2,"bone"),c64(x-1,31,-10.5,2,3,1,"skin"),c64(x-.5,27,-12,1,4,1,"shadow")]))
+    fm66[side+"_ear"]=[4,0,sign*7]
+    for end,z in [("front",-6),("rear",6)]:
+        name=side+"_"+end
+        f66.append((name,[x,15,z],"body",[c64(x-1.5,7,z-1.5,3,9,3,"skin")]))
+        f66.append((name+"_shin",[x,8,z],name,[c64(x-1,1,z-1,2,8,2,"bone"),c64(x-1.5,0,z-3,3,2,4,"shadow")]))
+        phase=sign*(1 if end=="front" else -1)
+        fm66[name]=[phase*38,0,0];fm66[name+"_shin"]=[-phase*22,0,0]
+# Five distinct long, spreading, tapered tails with independent joints.
+for i in range(5):
+    name="tail_"+str(i);x=(i-2)*1.8
+    f66.append((name,[x,16,8],"body",[c64(x-1.5,15,7,3,3,9,"skin")]))
+    f66.append((name+"_mid",[x,16,15],name,[c64(x-2,14,15,4,4,9,"bone")]))
+    f66.append((name+"_tip",[x,16,23],name+"_mid",[c64(x-1.5,15,23,3,3,6,"skin"),c64(x-.5,16,29,1,1,3,"glow")]))
+    fm66[name]=[-18,(i-2)*22,0];fm66[name+"_mid"]=[-12,(i-2)*8,0];fm66[name+"_tip"]=[-15,(-1)**i*9,0]
+creature64("frost_revenant",f66,fm66,frost66)
+# Crocodilian chassis: low exposed spine and ribs, one long articulated tail.
+m66=[root64,("body",[0,9,0],"root",[c64(-6,6,-12,12,6,24,"shadow"),c64(-3,12,-12,6,3,25,"bone")]),
+ ("neck",[0,10,-12],"body",[c64(-7,7,-16,14,8,7,"skin")]),
+ ("head",[0,10,-15],"neck",[c64(-8,9,-23,16,8,10,"bone"),c64(-7,9,-34,14,5,13,"skin"),c64(-6,13,-35,12,2,3,"bone"),c64(-8,13,-23,2,2,3,"glow"),c64(6,13,-23,2,2,3,"glow")]),
+ ("jaw",[0,8,-17],"head",[c64(-7,4,-34,14,3,17,"bone"),c64(-5,7,-33,10,1,15,"plate")]+[c64(x,7,z,1,3,1,"bone") for x in (-6,5) for z in range(-32,-18,3)])]
+mm66={"body":[1,0,3],"neck":[3,3,0],"head":[3,0,0],"jaw":[8,0,0]}
+for z in range(-10,12,4):
+    m66[1][3].extend([c64(-8,6,z,2,7,2,"bone"),c64(6,6,z,2,7,2,"bone"),c64(-7,12,z,14,2,2,"bone"),c64(-1,15,z,2,3,2,"glow")])
+for sign,side in [(1,"left"),(-1,"right")]:
+    for end,z in [("front",-9),("rear",8)]:
+        x=sign*7;name=side+"_"+end
+        m66.append((name,[x,8,z],"body",[c64(x-3,4,z-3,6,5,6,"skin")]))
+        m66.append((name+"_claw",[x,5,z],name,[c64(x-3,0,z-4,6,5,8,"bone")]+[c64(x+u,0,z-6,1,2,3,"shadow") for u in (-2,0,2)]))
+        mm66[name]=[sign*(1 if end=="front" else -1)*19,0,0];mm66[name+"_claw"]=[-sign*9,0,0]
+parent="body";z=12
+for i,(w,h,length) in enumerate([(10,7,9),(7,5,9),(4,4,8),(2,2,7)]):
+    name="tail_"+str(i)
+    m66.append((name,[0,9,z],parent,[c64(-w/2,9-h/2,z,w,h,length,"skin"),c64(-1,9+h/2,z,2,2,length,"bone")]))
+    mm66[name]=[2,12+i*6,0];parent=name;z+=length
+creature64("abyssal_maw",m66,mm66,maw66)
+# Override generic animation generator with individualized motion timing.
+def track66(period,poses):
+    return {str(round(period*i/(len(poses)-1),3)):pose for i,pose in enumerate(poses)}
+def animation66(name,period,idle,walk,attack,attacklen):
+    path=assets/f"geckolib/animations/entity/{name}.animation.json"
+    def tracks(data,length):
+        return {bone:{channel:track66(length,poses) for channel,poses in channels.items()} for bone,channels in data.items()}
+    path.write_text(json.dumps({"format_version":"1.8.0","animations":{
+      "idle":{"loop":True,"animation_length":2.8,"bones":tracks(idle,2.8)},
+      "walk":{"loop":True,"animation_length":period,"bones":tracks(walk,period)},
+      "attack":{"loop":False,"animation_length":attacklen,"bones":tracks(attack,attacklen)}}}))
+def wave66(motion,amp=1):
+    return {name:{"rotation":[[a*amp for a in xyz],[0,0,0],[-a*amp for a in xyz],[0,0,0],[a*amp for a in xyz]]} for name,xyz in motion.items()}
+fw66=wave66({k:v for k,v in fm66.items() if not k.startswith("tail_")})
+fi66=wave66({"head":[3,5,0],"neck":[2,0,0]})
+for i in range(5):
+    name="tail_"+str(i);spread=(i-2)*22
+    fi66[name]={"rotation":[[-22,spread,0],[-12,spread+8,0],[-22,spread,0],[-30,spread-8,0],[-22,spread,0]]}
+    fw66[name]={"rotation":[[-10,spread,0],[-22,spread+7,0],[-10,spread,0],[-5,spread-7,0],[-10,spread,0]]}
+    for data in (fi66,fw66):
+        data[name+"_mid"]={"rotation":[[-12,0,0],[-20,8,0],[-12,0,0],[0,-8,0],[-12,0,0]]}
+        data[name+"_tip"]={"rotation":[[-10,0,0],[-18,5,0],[-10,0,0],[5,-5,0],[-10,0,0]]}
+fw66["root"]={"position":[[0,0,0],[0,1.2,0],[0,0,0],[0,1.2,0],[0,0,0]]}
+fa66={"body":{"rotation":[[0,0,0],[-12,0,0],[16,0,0],[0,0,0]]},"head":{"rotation":[[0,0,0],[-18,0,0],[25,0,0],[0,0,0]]},"root":{"position":[[0,0,0],[0,1,0],[0,2,-2],[0,0,0]]}}
+animation66("frost_revenant",.48,fi66,fw66,fa66,.48)
+mw66=wave66({k:v for k,v in mm66.items() if k!="jaw"})
+mw66["jaw"]={"rotation":[[3,0,0],[6,0,0],[3,0,0],[0,0,0],[3,0,0]]}
+mw66["root"]={"position":[[0,0,0],[0,.4,0],[0,0,0],[0,.4,0],[0,0,0]]}
+mi66=wave66({"head":[2,0,0],"body":[0,0,1],"tail_0":[0,6,0],"tail_1":[0,8,0],"tail_2":[0,10,0]})
+ma66={"jaw":{"rotation":{"0":[0,0,0]}}}
+ma66={"jaw":{"rotation":[[0,0,0],[48,0,0],[55,0,0],[0,0,0],[0,0,0]]},"head":{"rotation":[[0,0,0],[-12,0,0],[-8,0,0],[15,0,0],[0,0,0]]},"neck":{"rotation":[[0,0,0],[-8,0,0],[0,0,0],[10,0,0],[0,0,0]]}}
+animation66("abyssal_maw",1.15,mi66,mw66,ma66,.95)
+# Match physical collision heights to the new silhouettes without enlarging
+# the ground footprint enough to block ordinary corridor navigation.
+p=java/"Glade.java";j=p.read_text()
+assert 'register("frost_revenant",1.25f,1.65f)' in j
+assert 'register("abyssal_maw",1.65f,2.0f)' in j
+j=j.replace('register("frost_revenant",1.25f,1.65f)','register("frost_revenant",1.05f,2.1f)').replace('register("abyssal_maw",1.65f,2.0f)','register("abyssal_maw",1.75f,1.25f)')
+p.write_text(j)
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
