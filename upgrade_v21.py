@@ -4093,6 +4093,99 @@ for name in ("griever","hollow","krampus"):
     assert sum(len(b["cubes"]) for b in geo)>=30,name
     assert sum("rotation" in c for b in geo for c in b["cubes"])>=5,name
 
+# v2.6.8 phase C: sculpted aerial monsters and crocodilian apex predator.
+# Angel: open wing framework with individually angled torn feathers, slender
+# torso and separate robe strips instead of a rectangular wing membrane.
+an68=[root64,
+ bone68("body",[0,22,0],"root",c68(-2.5,21,-2,5,5,4,"skin"),c68(-3,26,-2.5,6,4,5,"skin"),c68(-4,30,-3,8,2,6,"plate"),c68(-1,24,-3,2,6,1,"glow"),c68(-3,28,-3,2,4,1,"bone"),c68(1,28,-3,2,4,1,"bone")),
+ bone68("head",[0,33,0],"body",c68(-2.5,33,-2.5,5,5,5,"bone"),c68(-2,38,-2,4,2,4,"skin"),c68(-1.5,32,-3,3,2,3,"bone"),c68(-2,36,-3,1.5,1,1,"glow"),c68(.5,36,-3,1.5,1,1,"glow")),
+ bone68("halo",[0,43,0],"head",*[c68(math.cos(i*math.pi/4)*5-.7,43,math.sin(i*math.pi/4)*5-.7,1.4,1,3,"plate") for i in (0,1,2,4,5,6,7)])]
+ar68={("body",4):[0,0,-20],("body",5):[0,0,20]}
+for idx,i in enumerate((0,1,2,4,5,6,7)):ar68[("halo",idx)]=[0,-i*45,0]
+for side,sign in (("left",1),("right",-1)):
+    x=sign*5;n=side+"_wing"
+    cubes=[c68(min(x,x+sign*11),28,3,11,2,2,"bone"),c68(min(x+sign*5,x+sign*12),25,4,7,1.5,1.5,"bone")]
+    for i in range(5):
+        u=x+sign*(1+i*2)
+        cubes.append(c68(u-1,17+i,4,2,12-i*.7,1.2,"skin" if i%2 else "shadow"))
+    an68.append(bone68(n,[x,29,3],"body",*cubes))
+    ar68[(n,0)]=[0,0,sign*15];ar68[(n,1)]=[0,0,-sign*30]
+    for i in range(5):ar68[(n,i+2)]=[8+i*3,0,sign*(12+i*4)]
+    x2=sign*17;n2=n+"_outer"
+    cubes=[c68(min(x2,x2+sign*10),27,4,10,1.7,1.7,"bone")]
+    for i in range(6):
+        u=x2+sign*(i*1.7);length=15-i*1.3
+        cubes.append(c68(u-.85,28-length,5,1.7,length,1.1,"skin" if i%2 else "shadow"))
+    an68.append(bone68(n2,[x2,29,4],n,*cubes))
+    ar68[(n2,0)]=[0,0,sign*24]
+    for i in range(6):ar68[(n2,i+1)]=[8,0,sign*(18+i*4)]
+    x=sign*5;n=side+"_arm"
+    an68.append(bone68(n,[x,30,0],"body",c68(x-1.25,22,-1,2.5,9,3,"bone"),c68(x-.9,15,-1,1.8,8,2,"skin"),c68(x-1.5,12,-2,3,4,3,"bone"),*[c68(x+u,9,-2, .7,4,1,"skin") for u in (-1.1,-.3,.5)]))
+    ar68[(n,0)]=[0,0,sign*9];ar68[(n,1)]=[-12,0,sign*4]
+    n=side+"_robe"
+    an68.append(bone68(n,[sign*2,22,0],"body",*[c68(sign*2+u-1,3+(i%3)*2,-2+(i%2)*2,2,18-(i%3)*2,2,"shadow" if i%2 else "skin") for i,u in enumerate((-2,0,2))]))
+    for i in range(3):ar68[(n,i)]=[(-1)**i*10,0,sign*(5+i*6)]
+titan68("angel",an68,am66,palette66((105,20,35),(185,158,116),(255,49,90),(38,15,25),(148,107,58)),ar68,"armor")
+animation66("angel",1.3,ai66,aw66,aa66,.8)
+# Sovereign: floating skulls linked only by thin ceremonial skeletal struts.
+# The exposed relic is surrounded by rotating-looking angled metal fragments.
+ds68=[root64,
+ bone68("body",[0,22,0],"root",c68(-1.5,17,-1.5,3,10,3,"shadow"),c68(-5,25,-2,10,2,4,"bone"),c68(-1,17,-4,2,7,2,"glow"),*[c68(x,21,-3,1.4,6,1.4,"bone") for x in (-4,-2,2,4)]),
+ bone68("relic",[0,15,0],"body",c68(-1.7,12,-1.7,3.4,3.4,3.4,"glow"),c68(-3,11,-3,6,1,1,"plate"),c68(-3,11,2,6,1,1,"plate"),c68(-3,11,-2,1,1,4,"plate"),c68(2,11,-2,1,1,4,"plate"))]
+dr68={("relic",0):[35,45,0]}
+for i,x in enumerate((-9,0,9)):
+    n="head_"+str(i);y=31+(4 if i==1 else 0)
+    ds68.append(bone68(n,[x,y,0],"body",c68(x-2.5,y+2,-2.5,5,4.5,5,"bone"),c68(x-1.8,y,-2,3.6,2.5,4,"bone"),c68(x-2,y+3,-3,1.3,1.5,1,"glow"),c68(x+.7,y+3,-3,1.3,1.5,1,"glow"),c68(x-.5,y+1,-3,1,1,1,"shadow"),c68(x-2.5,y+6,-2.5,5,1,5,"plate"),*[c68(x+u,y+7,-2.5,.9,3+(u==0),1,"plate") for u in (-2,0,2)]))
+    for j in (6,8):dr68[(n,j)]=[0,0,(-1 if j==6 else 1)*18]
+for side,sign in (("left",1),("right",-1)):
+    for i in range(2):
+        x=sign*(7+i*3);y=26-i*8;n=side+"_arm_"+str(i)
+        ds68.append(bone68(n,[sign*6,y,0],"body",c68(min(x,sign*6)-.6,y-2,-.6,abs(x-sign*6)+1.2,1.4,1.4,"bone"),c68(x-.7,y-7,-.7,1.4,6,1.4,"bone"),c68(x-1,y-8,-1,2,2,2,"plate")))
+        dr68[(n,0)]=[0,0,sign*22]
+        ds68.append(bone68(n+"_hand",[x,y-7,0],n,c68(x-1.5,y-10,-1.5,3,3,3,"bone"),*[c68(x+u,y-13,-2,.6,3.5,1,"bone") for u in (-1.2,-.4,.4,1.2)],c68(x-.7,y-10,-2.5,1.4,1.4,1,"glow")))
+        for j in range(1,5):dr68[(n+"_hand",j)]=[20,0,(j-2.5)*9]
+for i in range(3):
+    n="fragment_"+str(i);y=7-i*3
+    ds68.append(bone68(n,[0,9-i*3,0],"body",c68(-1.5+i*.25,y,-1.5+i*.25,3-i*.5,2,3-i*.5,"bone")))
+    dr68[(n,0)]=[24+i*12,35+i*15,12]
+titan68("dread_sovereign",ds68,dm66,palette66((34,38,48),(177,185,184),(0,229,255),(14,18,26),(82,65,118)),dr68,"armor")
+animation66("dread_sovereign",1.8,di66,dw66,da66,.9)
+# Maw: separate ribs around a narrow spine, long tapered skull, segmented
+# jaw and diagonal limb anatomy. Keep original locomotion bone names.
+mw68parts=[root64,
+ bone68("body",[0,9,0],"root",c68(-2,9,-13,4,4,26,"bone"),c68(-3,6,-10,6,4,20,"shadow"),c68(-5,8,-12,10,5,5,"skin"),c68(-4,8,7,8,4,6,"skin")),
+ bone68("neck",[0,10,-12],"body",c68(-4,8,-17,8,5,7,"skin"),c68(-2,13,-17,4,3,6,"bone")),
+ bone68("head",[0,10,-15],"neck",c68(-6,9,-23,12,7,8,"bone"),c68(-5,9,-29,10,5,7,"skin"),c68(-3.8,9,-35,7.6,3.5,7,"bone"),c68(-2.5,10,-36,5,2,2,"skin"),c68(-6,13,-24,1,1.5,3,"glow"),c68(5,13,-24,1,1.5,3,"glow"),c68(-5,15,-23,3,2,4,"bone"),c68(2,15,-23,3,2,4,"bone")),
+ bone68("jaw",[0,8,-17],"head",c68(-5,5,-25,10,2.5,9,"bone"),c68(-4,5,-35,8,2,11,"bone"),c68(-3,7,-33,6,1,12,"plate"),*[c68(x,7,z,.9,2.5,1,"bone") for z in range(-34,-19,3) for x in (-3.5,2.6)])]
+mr68={("head",6):[0,0,-20],("head",7):[0,0,20]}
+for z in range(-9,10,3):
+    width=5.8-abs(z)*.10
+    for sign in (-1,1):
+        idx=len(mw68parts[1][3])
+        mw68parts[1][3].extend([c68(sign*width-1,8,z,2,6,1.5,"bone"),c68(sign*width*.65-1,5,z,2,4,1.5,"bone")])
+        mr68[("body",idx)]=[0,0,sign*28];mr68[("body",idx+1)]=[0,0,-sign*36]
+    idx=len(mw68parts[1][3]);mw68parts[1][3].append(c68(-.8,13,z,1.6,3,2,"bone"));mr68[("body",idx)]=[-24,0,0]
+for side,sign in (("left",1),("right",-1)):
+    for end,z in (("front",-9),("rear",8)):
+        x=sign*7;n=side+"_"+end
+        mw68parts.append(bone68(n,[x,8,z],"body",c68(x-2.5,5,z-2.5,5,5,5,"skin"),c68(x-1.7,3,z-1.7,3.4,4,3.4,"bone")))
+        mr68[(n,0)]=[0,0,sign*25]
+        mw68parts.append(bone68(n+"_claw",[x,5,z],n,c68(x-2,1,z-3,4,4,5,"skin"),*[c68(x+u,0,z-5,1,2,3,"bone") for u in (-1.6,0,1.6)]))
+        for j in range(1,4):mr68[(n+"_claw",j)]=[12,0,(j-2)*12]
+parent="body";z=12
+for i,(w,h,length) in enumerate(((7,6,9),(5,4,9),(3.5,3,8),(1.5,1.5,7))):
+    n="tail_"+str(i)
+    mw68parts.append(bone68(n,[0,9,z],parent,c68(-w/2,9-h/2,z,w,h,length,"skin"),c68(-.8,9+h/2,z,1.6,1.5,length-1,"bone")))
+    parent=n;z+=length
+titan68("abyssal_maw",mw68parts,mm66,palette66((43,55,57),(171,177,160),(0,191,165),(24,31,31),(109,29,31)),mr68,"muscle")
+animation66("abyssal_maw",1.15,mi66,mw66,ma66,.95)
+for name in ("angel","dread_sovereign","abyssal_maw"):
+    geo=json.loads((assets/f"geckolib/models/entity/{name}.geo.json").read_text())["minecraft:geometry"][0]["bones"]
+    anim=json.loads((assets/f"geckolib/animations/entity/{name}.animation.json").read_text())["animations"]
+    assert sum(len(b["cubes"]) for b in geo)>=35,name
+    assert sum("rotation" in c for b in geo for c in b["cubes"])>=8,name
+    assert all(set(a["bones"])<={b["name"] for b in geo} for a in anim.values()),name
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
