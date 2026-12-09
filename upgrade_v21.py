@@ -4981,6 +4981,96 @@ for bone,part in zip(bones,world70):
 assert any(mask[3::4])
 scan=b"".join(b"\0"+bytes(mask[y*2048:(y+1)*2048]) for y in range(512))
 source.with_name(name+"_glowmask.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",512,512,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(scan))+chunk(b"IEND",b""))
+# v2.7.2 A: shared hidden portal transition and false victory.
+# Keep each escaped player in the overworld until the roster is complete.
+put("finale/finish",get("finale/finish").replace("execute if score #endready70 glade matches 1 run function glade:end70/arrive","").strip())
+# Build a supported concealed portal-like chamber under the existing mosaic.
+# A custom gateway trigger routes directly to the sanctuary, not the dragon arena.
+put("end72/portal_prepare",[
+    "execute in minecraft:overworld run fill 364 -52 102 370 -45 108 obsidian",
+    "execute in minecraft:overworld run fill 365 -51 103 369 -45 107 air",
+    "execute in minecraft:overworld run fill 365 -51 103 369 -51 107 black_concrete",
+    "execute in minecraft:overworld run fill 365 -52 103 369 -52 107 crying_obsidian",
+    "execute in minecraft:overworld run fill 365 -45 103 369 -45 107 polished_deepslate",
+    "execute in minecraft:the_end run forceload add 4080 4096 4111 4127"])
+put("end72/portal_begin",[
+    "execute if score #g63_active glade matches 1 run return 0",
+    "execute if score #portal72 glade matches 1.. run return 0",
+    "execute unless score #endready70 glade matches 1 run function glade:finale/start",
+    "execute unless score #endready70 glade matches 1 run return 0",
+    "execute as @a[tag=g63_roster,tag=!g63_done] run function glade:finale/snapshot",
+    "scoreboard players set #state glade 0",
+    "scoreboard players set #hunt glade 0",
+    "kill @e[tag=glade_mob]",
+    "tag @a[tag=g63_roster] remove glade_runner",
+    call("end72/portal_prepare"),
+    "execute in minecraft:overworld run tp @a[tag=g63_roster] 367.5 -44 105.5 0 0",
+    "effect give @a[tag=g63_roster] resistance 15 4 true",
+    "scoreboard players set #portal72 glade 1",
+    sound("block.piston.extend","@a[tag=g63_roster]",1,.55)])
+put("end72/portal_open",[
+    "execute in minecraft:overworld run fill 365 -45 103 369 -45 107 air",
+    "execute in minecraft:overworld positioned 367 -50 105 run particle minecraft:reverse_portal ~ ~ ~ 2 1 2 .1 120 force @a[tag=g63_roster]",
+    sound("block.end_portal.spawn","@a[tag=g63_roster]",1,.7)])
+put("end72/portal_tick",[
+    "scoreboard players add #portal72 glade 1",
+    "execute if score #portal72 glade matches 30 run function glade:end72/portal_open",
+    "execute if score #portal72 glade matches 45..79 in minecraft:overworld as @a[tag=g63_roster,x=365,y=-52,z=103,dx=4,dy=3,dz=4] run function glade:end70/arrive",
+    "execute if score #portal72 glade matches 80 run function glade:finale/start",
+    "execute if score #portal72 glade matches 80 run scoreboard players set #portal72 glade 0"])
+# Replace the existing completion quorum and host force entry, not the
+# headless finale/start function used by existing regression tests.
+for n in ("round/tick","finale/force"):
+    put(n,get(n).replace("run function glade:finale/start","run function glade:end72/portal_begin").strip())
+put("round/init",get("round/init").strip()+"\nscoreboard players set #portal72 glade 0")
+put("tick",get("tick").strip()+"\nexecute if score #portal72 glade matches 1.. run function glade:end72/portal_tick")
+put("stop",get("stop").strip()+"\nscoreboard players set #portal72 glade 0")
+# Escape progress uses online roster counts, preserving original award snapshots.
+put("end72/wait",[
+    "scoreboard players set #escaped72 glade 0",
+    "scoreboard players set #total72 glade 0",
+    "execute as @a[tag=g63_roster] run scoreboard players add #total72 glade 1",
+    "execute as @a[tag=g63_roster,tag=g63_done] run scoreboard players add #escaped72 glade 1",
+    "title @a[tag=g63_done] actionbar "+json.dumps([{"text":"Escaped: ","color":"gold"},{"score":{"name":"#escaped72","objective":"glade"}},{"text":" / "},{"score":{"name":"#total72","objective":"glade"}}])])
+put("tick",get("tick").strip()+"\nexecute if score #state glade matches 1 if entity @a[tag=g63_done] if score #aura70 glade matches 0 run function glade:end72/wait")
+# Adapt the existing six Christmas note-block arrangements, retaining
+# their melodies but slowing, detuning and layering hollow bell echoes.
+for i in range(6):
+    lines=[]
+    for line in get(f"winter/song_{i}").splitlines():
+        m=re.search(r"matches (\d+) run (.*playsound minecraft:)(\S+) (.*) ([\d.]+) ([\d.]+)$",line)
+        if not m:continue
+        t,_,instrument,_,vol,pitch=m.groups()
+        tt=1+(int(t)-1)*2
+        p=max(.5,min(2,float(pitch)*.67))
+        lines.append(f"execute if score #haunt_clock72 glade matches {tt} run "+sound("block.note_block.chime","@a[tag=g63_roster]",.38,round(p,4)))
+        if instrument.endswith("harp"):
+            lines.append(f"execute if score #haunt_clock72 glade matches {tt+5} run "+sound("block.note_block.bell","@a[tag=g63_roster]",.18,round(max(.5,p*.94),4)))
+    assert lines,i
+    put(f"end72/song_{i}",lines)
+put("end72/music",[
+    "scoreboard players add #haunt_clock72 glade 1",
+    *[f"execute if score #haunt_song72 glade matches {i} run function glade:end72/song_{i}" for i in range(6)],
+    "execute if score #haunt_clock72 glade matches 680.. run scoreboard players add #haunt_song72 glade 1",
+    "execute if score #haunt_clock72 glade matches 680.. run scoreboard players set #haunt_clock72 glade 0",
+    "execute if score #haunt_song72 glade matches 6.. run scoreboard players set #haunt_song72 glade 0"])
+# All post-ceremony apocalypse timestamps move 1200 ticks (60 seconds).
+# Existing overworld fallback remains at 2190.
+ft72=[]
+for line in get("finale/tick").splitlines():
+    if "if score #endready70 glade matches 1" in line and ("glade:end70/" in line or "glade:finale/return" in line):
+        line=re.sub(r"(#g63_clock glade matches )(\d+)(?:\.\.(\d*))?",lambda m:m[1]+str(int(m[2])+1200)+(".."+(str(int(m[3])+1200) if m[3] else "") if m[3] is not None else ""),line)
+    ft72.append(line)
+ft72.append("execute if score #endready70 glade matches 1 if score #g63_clock glade matches 1..3389 run function glade:end72/music")
+put("finale/tick",ft72)
+lines72=[]
+for l in get("finale/start").splitlines():
+    if "playsound minecraft:music.end" in l:l="execute unless score #endready70 glade matches 1 run "+l
+    lines72.append(l)
+lines72.extend(["scoreboard players set #haunt_clock72 glade 0","scoreboard players set #haunt_song72 glade 0"])
+put("finale/start",lines72)
+put("end70/roar",[l for l in get("end70/roar").splitlines() if "title " not in l])
+put("finale/return",get("finale/return").strip()+"\nexecute in minecraft:overworld run fill 365 -45 103 369 -45 107 polished_deepslate\nexecute in minecraft:the_end run forceload remove 4080 4096 4111 4127")
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
