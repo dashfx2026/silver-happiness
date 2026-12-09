@@ -4942,6 +4942,13 @@ put("horror/localglow70",[
     "execute if score #g63_active glade matches 1 run return 0",
     *[f"execute as @e[type=glade:{n}] at @s if entity @a[distance=..24] run particle minecraft:dust{{color:[{color}],scale:0.45}} ~ ~{y} ~ .17 .12 .17 0 3 normal @a[distance=..24]" for n,(y,color) in glowpoints70.items()]])
 put("tick",get("tick").strip()+"\nexecute if score #aura70 glade matches 0 run function glade:horror/localglow70")
+# v2.7.1: GeckoLib's modern fluent layer registration.
+# Explicitly use the intersection render state through a generic helper.
+p=java/"Client.java";j=p.read_text()
+j=re.sub(r'c->\{var renderer=new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\);return renderer;\}',r'c->new GeoEntityRenderer<>(c,\1).withRenderLayer(com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer::new)',j)
+# Keep World Ender baseline renderer until its dedicated mask is generated.
+assert j.count("withRenderLayer(")==10,j
+p.write_text(j)
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
