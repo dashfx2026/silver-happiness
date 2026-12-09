@@ -4282,6 +4282,50 @@ assign68=get("torch/assign").splitlines()
 idx68=assign68.index("give @s minecraft:torch 32")
 assign68[idx68:idx68+1]=[f"execute if score @s g68_color matches {i} run give @s glade:{name.lower()}_torch 32" for i,(name,color) in enumerate(torchcolors68,1)]
 put("torch/assign",assign68)
+# v2.6.8 D3: conserve actual stack counts on conversion and death.
+# Use native inventory slots rather than clear/give loops to avoid overflow.
+p=java/"Glade.java";j=p.read_text()
+anchor68=" private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register("
+items68=",".join("ITEM_"+name.upper()+"_TORCH.get()" for name,_ in torchcolors68)
+native68=''' private static net.minecraft.world.item.Item[] trailItems68(){return new net.minecraft.world.item.Item[]{ITEMS68};}
+ private static boolean isTrail68(net.minecraft.world.item.ItemStack stack){
+  for(var item:trailItems68()) if(stack.is(item)) return true;
+  return false;
+ }
+ private static final java.util.Map<java.util.UUID,java.util.List<net.minecraft.world.item.ItemStack>> heldTrail68=new java.util.HashMap<>();
+ private static void keepTrail68(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event){
+  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) || !player.getTags().contains("glade_runner"))return;
+  var saved=new java.util.ArrayList<net.minecraft.world.item.ItemStack>();
+  event.getDrops().removeIf(drop->{if(isTrail68(drop.getItem())||drop.getItem().is(net.minecraft.world.item.Items.TORCH)){saved.add(drop.getItem().copy());return true;}return false;});
+  if(!saved.isEmpty())heldTrail68.put(player.getUUID(),saved);
+ }
+ private static void restoreTrail68(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerRespawnEvent event){
+  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player))return;
+  var saved=heldTrail68.remove(player.getUUID());
+  if(saved!=null)for(var stack:saved){player.getInventory().add(stack);if(!stack.isEmpty())player.drop(stack,false);}
+ }
+ private static void convertTrail68(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event){
+  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!player.getTags().contains("glade_runner")||player.tickCount%10!=0)return;
+  var board=player.getScoreboard();
+  var obj=board.getObjective("g68_color");if(obj==null)return;
+  var score=board.getPlayerScoreInfo(player,obj);if(score==null)return;
+  int color=score.value();if(color<1||color>12)return;
+  var desired=trailItems68()[color-1];var inv=player.getInventory();
+  for(int slot=0;slot<inv.getContainerSize();slot++){
+   var old=inv.getItem(slot);
+   if(old.isEmpty()||(!old.is(net.minecraft.world.item.Items.TORCH)&&!isTrail68(old)))continue;
+   if(!old.is(desired))inv.setItem(slot,new net.minecraft.world.item.ItemStack(desired,old.getCount()));
+  }
+ }
+'''.replace("ITEMS68",items68)
+j=j.replace(anchor68,native68+anchor68)
+j=j.replace("TRAIL_BLOCKS.register(bus); TRAIL_ITEMS.register(bus);","TRAIL_BLOCKS.register(bus); TRAIL_ITEMS.register(bus); net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(Glade::keepTrail68); net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(Glade::restoreTrail68); net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(Glade::convertTrail68);")
+p.write_text(j)
+# Remove leftovers of every prior color only when a new epoch is assigned.
+lines68=get("torch/assign").splitlines()
+idx68=lines68.index("clear @s minecraft:torch")+1
+lines68[idx68:idx68]=["clear @s glade:"+name.lower()+"_torch" for name,_ in torchcolors68]
+put("torch/assign",lines68)
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
