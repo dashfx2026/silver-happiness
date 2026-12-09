@@ -3437,7 +3437,7 @@ public final class Mimics {
   double x=victim.getX(),y=victim.getY(),z=victim.getZ();
   if (x>=77 && x<=133 && z>=77 && z<=133) return;
   if (x>=350 && x<=393 && z>=94 && z<=116) return;
-  String owner="g65_mimic_"+victim.getUUID().toString().replace("-","");
+  String owner="m66_"+victim.getUUID().toString().replace("-","");
   String name=victim.getGameProfile().name();
   if (!name.matches("[A-Za-z0-9_]{1,16}")) return;
   String pos=x+" "+y+" "+z;
@@ -3598,11 +3598,11 @@ public final class MimicRenderer extends LivingEntityRenderer<Zombie,AvatarRende
 # v2.6.6 phase A: collision-box flight ceiling, ranged casting, mimic infection.
 p=java/"Hunter.java";j=p.read_text()
 # Enforce ceiling before movement as well as after vanilla physics, including idle.
-# Actual core and perimeter walls occupy Y=-60 through -49; keep the box below their top plane at -48.
+# Wall coordinates are elevated by 16 during generation: final walls end at -33, with top plane -32. Keep one block of clearance.
 anchor66="  super.tick();"
 assert anchor66 in j
 j=j.replace(anchor66,'''  boolean ceiling66=getType()==Glade.ANGEL.get() || getType()==Glade.DREAD_SOVEREIGN.get();
-  double roof66=-48.0;
+  double roof66=-33.0;
   if (level() instanceof ServerLevel && ceiling66) {
    double excess=getBoundingBox().maxY-roof66;
    if(excess>0){setPos(getX(),getY()-excess,getZ());setDeltaMovement(0,0,0);}
