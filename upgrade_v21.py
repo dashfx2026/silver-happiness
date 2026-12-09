@@ -4953,10 +4953,10 @@ p.write_text(j)
 # vanilla EntityRenderState type does not statically express GeckoLib's
 # injected GeoRenderState interface. The runtime state is supplied by GeckoLib.
 p=java/"Client.java";j=p.read_text()
-j=j.replace("com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer::new","renderer->new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer((com.geckolib.renderer.GeoRenderer)renderer)")
+j=j.replace("com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer::new","renderer->new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer(renderer)")
 assert j.count("withRenderLayer(")==10
 # Apply the same layer to the kaiju and derive its mask from material UVs.
-j=j.replace("c->new GeoEntityRenderer<>(c,Glade.WORLD_ENDER.get())","c->new GeoEntityRenderer<>(c,Glade.WORLD_ENDER.get()).withRenderLayer(renderer->new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer((com.geckolib.renderer.GeoRenderer)renderer))")
+j=j.replace("c->new GeoEntityRenderer<>(c,Glade.WORLD_ENDER.get())","c->new GeoEntityRenderer<>(c,Glade.WORLD_ENDER.get()).withRenderLayer(renderer->new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer(renderer))")
 p.write_text(j)
 name="world_ender"
 source=assets/f"textures/entity/{name}.png"
