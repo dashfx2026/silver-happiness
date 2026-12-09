@@ -4447,6 +4447,53 @@ lines68=get("torch/init").splitlines()
 lines68.insert(0,"scoreboard objectives add g68_pending dummy")
 lines68.insert(-1,"scoreboard players reset * g68_pending")
 put("torch/init",lines68)
+# v2.7 phase A1: retain the proven 26.1 platform; improve the imp and
+# cap pursuit attributes of the fastest ground hunters.
+imp70=[root64,
+ bone68("body",[0,9,0],"root",c68(-2,7,-2,4,4,4),c68(-3,10,-2.5,6,5,5),c68(-2,12,-3,4,3,2,"plate"),c68(-1,9,-3,2,3,1,"shadow")),
+ bone68("head",[0,15,-1],"body",c68(-4,15,-5,8,6,7),c68(-3,20,-4,6,3,5,"plate"),c68(-2.5,15,-7,5,3,3,"shadow"),c68(-3,18,-6,2,1.5,1,"glow"),c68(1,18,-6,2,1.5,1,"glow"),c68(-2,16,-7,1,2,1,"bone"),c68(1,16,-7,1,2,1,"bone")),
+ bone68("tail",[0,9,3],"body",c68(-.8,8,3,1.6,1.6,6)),
+ bone68("tail_tip",[0,9,9],"tail",c68(-.55,8.5,9,1.1,1.1,5),c68(-1.5,8,13,3,2,2,"plate"),c68(-.5,8.5,15,1,1,2,"bone"))]
+ir70={("body",1):[-12,0,0],("tail",0):[-16,0,0],("tail_tip",1):[0,45,0]}
+for side,sign in (("left",1),("right",-1)):
+    x=sign*4;n=side+"_ear"
+    imp70.append(bone68(n,[x,20,-2],"head",c68(min(x,x+sign*4),19,-2,4,2,1.5,"skin"),c68(sign*7-.6,20,-2,1.2,3,1.2,"plate")))
+    ir70[(n,0)]=[0,0,sign*25]
+    x=sign*3;n=side+"_horn"
+    imp70.append(bone68(n,[x,22,0],"head",c68(x-1,21,-1,2,3,2,"bone"),c68(x+sign-.75,24,0,1.5,3,1.5,"bone"),c68(x+sign*2-.4,26,1,.8,2,.8,"bone")))
+    ir70[(n,0)]=[0,0,-sign*18];ir70[(n,1)]=[35,0,-sign*30];ir70[(n,2)]=[60,0,-sign*25]
+    x=sign*4;n=side+"_arm"
+    imp70.append(bone68(n,[x,14,0],"body",c68(x-1.2,9,-1.5,2.4,5,3),c68(x-1,5,-2,2,5,2.5,"plate"),c68(x-1.5,3,-2.5,3,3,3),*[c68(x+u,1,-3,.65,3,1,"bone") for u in (-1.1,-.3,.5)]))
+    ir70[(n,0)]=[0,0,sign*12];ir70[(n,1)]=[-15,0,0]
+    x=sign*2;n=side+"_leg"
+    imp70.append(bone68(n,[x,9,0],"root",c68(x-1.4,5,-2,2.8,4,3),c68(x-1,2,-.5,2,4,2,"shadow"),c68(x-1.5,0,-3,3,2,4,"plate"),c68(x-1.2,0,-4,.8,1.5,2,"bone"),c68(x+.4,0,-4,.8,1.5,2,"bone")))
+    ir70[(n,0)]=[-22,0,0];ir70[(n,1)]=[25,0,0]
+    x=sign*3;n=side+"_wing"
+    imp70.append(bone68(n,[x,13,3],"body",c68(min(x,x+sign*7),13,3,7,1,1,"bone"),c68(min(x,x+sign*6),9,3,6,4,.8,"shadow"),c68(sign*7-.6,8,3,1.2,5,1,"plate"),c68(sign*9-.5,9,3,1,4,1,"bone")))
+    ir70[(n,0)]=[0,0,sign*20];ir70[(n,2)]=[0,0,-sign*25]
+titan68("imp",imp70,im66,palette66((144,37,28),(173,128,93),(255,126,46),(36,14,20),(89,30,29)),ir70,"muscle")
+animation66("imp",.46,wave66(im66,.25),iw66,ia66,.45)
+p=java/"Glade.java";j=p.read_text()
+def speed70(m):
+    original=m.group(0)
+    speed=float(m.group(3))
+    return m.group(1)+m.group(2)+str(min(speed,.32))
+j,n70=re.subn(r'(e\.put\((?:STALKER|IMP|FROST_REVENANT)\.get\(\),Hunter\.stats\()(\d+,\s*)([.\d]+)',speed70,j)
+assert n70==3,n70
+p.write_text(j)
+# Colored aura on live custom hunters, including manually summoned test mobs.
+# Emissive texture layer is separate from this server-side visible effect.
+aura70={"griever":"dark_red","stalker":"gray","hollow":"green","krampus":"dark_red","imp":"gold","frost_revenant":"aqua","abyssal_maw":"dark_aqua","dread_sovereign":"dark_purple","lurker":"blue","angel":"red","mimic":"dark_gray"}
+lines70=[]
+for kind,color in aura70.items():
+    team="g70_"+kind[:10]
+    lines70.extend([f"team add {team}",f"team modify {team} color {color}",f"team modify {team} collisionRule never"])
+put("horror/aura_init70",lines70)
+put("horror/aura70",[
+    "execute if score #g63_active glade matches 1 run return 0",
+    *[line for kind in aura70 for line in (f"team join g70_{kind[:10]} @e[type=glade:{kind},team=!g70_{kind[:10]}]",f"effect give @e[type=glade:{kind}] glowing 2 0 true")]])
+put("round/init",get("round/init").strip()+"\n"+call("horror/aura_init70"))
+put("tick",get("tick").strip()+"\nscoreboard players add #aura70 glade 1\nexecute if score #aura70 glade matches 20.. run function glade:horror/aura70\nexecute if score #aura70 glade matches 20.. run scoreboard players set #aura70 glade 0")
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
