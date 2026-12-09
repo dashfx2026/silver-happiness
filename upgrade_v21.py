@@ -4870,6 +4870,62 @@ put("finale/return",[
     "execute in minecraft:the_end run kill @e[tag=g70_kaiju]",
     "execute in minecraft:the_end run forceload remove 4080 4176 4111 4191",
     *get("finale/return").splitlines()])
+# v2.7 E: directed beam, scripted impact and deterministic restoration.
+# Face the palace to the north (yaw 180); the audience faces south.
+# The End minimum build height is zero, so start the giant at y=1
+# rather than below the void damage threshold and rise to y=89.
+put("end70/awaken",get("end70/awaken").replace("4096 -35 4184","4096 1 4184").strip()+"\nexecute in minecraft:the_end as @a[tag=g63_roster] at @s run tp @s ~ ~ ~ 0 0")
+put("end70/rise",get("end70/rise").replace("~0.65","~0.46").strip())
+# Position beam from the approximate scaled mouth to the palace facade.
+# Sample overlapping points along its path, with a bright core and cyan halo.
+beam70=[]
+for i in range(65):
+    t=i/64
+    x=4096;y=196+(94-196)*t;z=4154+(4079-4154)*t
+    beam70.extend([
+        f"execute in minecraft:the_end run particle minecraft:dust{{color:[0.82,0.97,1.0],scale:3.0}} {x} {y:.2f} {z:.2f} .6 .6 .6 0 3 force @a[tag=g63_roster]",
+        f"execute in minecraft:the_end run particle minecraft:dust{{color:[0.02,0.65,1.0],scale:4.0}} {x} {y:.2f} {z:.2f} 1.8 1.8 1.8 0 3 force @a[tag=g63_roster]"])
+put("end70/beam",beam70)
+put("end70/fire",[
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:entity.warden.sonic_boom master @s ~ ~ ~ 2 .6",
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:entity.ender_dragon.growl master @s ~ ~ ~ 2 .5",
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:block.beacon.power_select master @s ~ ~ ~ 2 .5",
+    call("end70/beam")])
+# Controlled visual damage only: remove parts of the palace facade and
+# cottage roofs, add debris and smoke, never use real explosions or fire.
+damage70=[
+    (-18,-16,-13,-15,92,99),(-5,-16,5,-15,91,101),(13,-16,18,-15,90,100),
+    (-27,-19,-23,-14,103,109),(23,-19,27,-14,103,109),
+    (-33,3,-28,8,88,91),(28,13,33,18,88,91),(-33,23,-28,28,88,91)]
+for i,(x,z,X,Z,y,Y) in enumerate(damage70):
+    put(f"end70/impact_{i}",[
+        f"execute in minecraft:the_end run forceload add {endx70+x} {endz70+z} {endx70+X} {endz70+Z}",
+        "execute in minecraft:the_end run "+fill(endx70+x,endz70+z,endx70+X,endz70+Z,y,Y,"air"),
+        f"execute in minecraft:the_end run particle minecraft:explosion_emitter {endx70+(x+X)/2} {(y+Y)/2} {endz70+(z+Z)/2} 1 1 1 0 3 force @a[tag=g63_roster]",
+        f"execute in minecraft:the_end run particle minecraft:campfire_cosy_smoke {endx70+(x+X)/2} {Y} {endz70+(z+Z)/2} 2 2 2 .02 40 force @a[tag=g63_roster]",
+        "execute as @a[tag=g63_roster] at @s run playsound minecraft:entity.generic.explode master @s ~ ~ ~ .8 .65"])
+put("end70/blackout",[
+    "stopsound @a[tag=g63_roster]",
+    "effect give @a[tag=g63_roster] blindness 4 0 true",
+    "effect give @a[tag=g63_roster] darkness 4 0 true",
+    "title @a[tag=g63_roster] clear"])
+# Once everyone is home, restore damaged structures using the existing
+# deterministic architecture builder, not the full terrain generation.
+put("end70/restore",[
+    "scoreboard players set #endready70 glade 0",
+    "scoreboard players set #endbuild70 glade 1",
+    call("end70/arch_load_0")])
+ft70=get("finale/tick").splitlines()
+ft70=[l.replace("matches 2580..","matches 2710..") if "run function glade:finale/return" in l else l for l in ft70]
+ft70.extend([
+    "execute if score #endready70 glade matches 1 if score #g63_clock glade matches 2530 run function glade:end70/fire",
+    "execute if score #endready70 glade matches 1 if score #g63_clock glade matches 2531..2640 run function glade:end70/beam",
+    *[f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {2550+i*10} run function glade:end70/impact_{i}" for i in range(len(damage70))],
+    "execute if score #endready70 glade matches 1 if score #g63_clock glade matches 2660 run function glade:end70/blackout"])
+put("finale/tick",ft70)
+put("finale/return",get("finale/return").strip()+"\nexecute if score #endready70 glade matches 1 run function glade:end70/restore")
+# Block new rounds until restoration completes, if the end was constructed.
+# Do not modify the original registration / host-only bell requirements.
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
