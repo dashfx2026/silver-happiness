@@ -3895,6 +3895,33 @@ for name in names66:
     assert all(set(a["bones"])<=bones for a in anim.values()),name
 assert len({(assets/f"textures/entity/{n}.png").read_bytes() for n in names66})==10
 
+# v2.6.7: don't declare a hunt over merely because initial spawning failed.
+# Spawn checks accept invisible lighting, and retry until a real hunter exists.
+p66=get("horror/check65")
+for y66 in ("~","~1","~2"):
+    p66=p66.replace(f"execute unless block ~ {y66} ~ air run return 0",f"execute unless block ~ {y66} ~ air unless block ~ {y66} ~ minecraft:light run return 0")
+put("horror/check65",p66.strip())
+# A vertical zero-width selector can reject marker positions on its boundary.
+put("horror/validate65",get("horror/validate65").replace("dy=0","dy=2").replace("y=-44","y=-45").strip())
+put("horror/spawn",["difficulty normal","scoreboard players set #spawn65 glade 0","scoreboard players set #released67 glade 0","scoreboard players set #hunt glade 1",call("winter/encounters"),call("horror/population65")])
+pop67=get("horror/population65").splitlines()
+pop67 += ["execute if score #released67 glade matches 0 if entity @e[tag=glade_mob] run function glade:horror/released","execute if entity @e[tag=glade_mob] run scoreboard players set #released67 glade 1","execute store result score #mobs glade if entity @e[tag=glade_mob]"]
+put("horror/population65",pop67)
+# Keep legacy disappearance checks from ending an active replenishing hunt.
+# Preserve timer-based dawn, win and explicit stop cleanup.
+for f67 in [root/"round/tick.mcfunction",root/"horror/tick.mcfunction"]:
+    if not f67.exists():continue
+    lines67=f67.read_text().splitlines()
+    print("HUNT DIAGNOSTICS",f67,[l for l in lines67 if "#hunt" in l or "#mobs" in l or "horror/" in l])
+    for i67,line67 in enumerate(lines67):
+        if ("unless entity @e[tag=glade_mob]" in line67 or "#mobs glade matches 0" in line67 or "#mobs glade matches ..0" in line67) and line67.startswith("execute ") and " run " in line67:
+            if any(t67 in line67.lower() for t67 in ("horror/","set #hunt","difficulty peaceful","disappeared")):
+                lines67[i67]="execute unless score #hunt glade matches 1 "+line67[len("execute "):]
+    f67.write_text("\n".join(lines67)+"\n")
+put("round/init",get("round/init").strip()+"\nscoreboard players set #released67 glade 0")
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.6.6-alpha","2.6.7-alpha"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
