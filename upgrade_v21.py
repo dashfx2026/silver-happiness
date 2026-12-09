@@ -3464,11 +3464,11 @@ for n in ["stop","round/dawn","round/win","finale/start"]:
 p=java/"Glade.java";j=p.read_text()
 anchor65=" private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register("
 assert anchor65 in j
-j=j.replace(anchor65,''' public static final DeferredHolder<EntityType<?>,EntityType<net.minecraft.world.entity.monster.Zombie>> MIMIC = TYPES.registerEntityType("mimic",net.minecraft.world.entity.monster.Zombie::new,MobCategory.MONSTER,b->b.sized(.6f,1.95f).fireImmune());
+j=j.replace(anchor65,''' public static final DeferredHolder<EntityType<?>,EntityType<net.minecraft.world.entity.monster.zombie.Zombie>> MIMIC = TYPES.registerEntityType("mimic",net.minecraft.world.entity.monster.zombie.Zombie::new,MobCategory.MONSTER,b->b.sized(.6f,1.95f).fireImmune());
 '''+anchor65)
 anchor65="  e.put(HOLLOW.get(),"
 assert anchor65 in j
-j=j.replace(anchor65,"  e.put(MIMIC.get(),net.minecraft.world.entity.monster.Zombie.createAttributes().build());\n"+anchor65)
+j=j.replace(anchor65,"  e.put(MIMIC.get(),net.minecraft.world.entity.monster.zombie.Zombie.createAttributes().build());\n"+anchor65)
 p.write_text(j)
 # Minecraft's normal zombie renderer supplies walking and attack motion.
 # Its render state carries the resolved texture and the matching model type.
@@ -3477,10 +3477,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
-import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.client.resources.DefaultPlayerSkin;
