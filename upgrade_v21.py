@@ -4526,7 +4526,7 @@ for name,parts in material70.items():
 # Register a GeckoLib AutoGlowingGeoLayer on each native hunter renderer.
 # Keep the profile-based mimic renderer intact; it is intentionally disguised.
 p=java/"Client.java";j=p.read_text()
-j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer(renderer));return renderer;}',j)
+j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);return renderer;}',j)
 assert n70==10,n70
 p.write_text(j)
 # Prefer local emissive materials rather than through-wall outlines for
@@ -4823,6 +4823,53 @@ put("end70/world_ender_test",[
     "execute in minecraft:the_end as @e[tag=g70_kaiju] run attribute @s minecraft:scale base set 32",
     "execute in minecraft:the_end as @e[tag=g70_kaiju] run data merge entity @s {Rotation:[180f,0f]}"])
 put("end70/world_ender_clear",["execute in minecraft:the_end run kill @e[tag=g70_kaiju]"])
+# v2.7 D2: post-credits awakening sequence. Keep the giant anchored
+# and rise it by teleport rather than pathfinding through the island.
+put("end70/awaken",[
+    "execute unless score #endready70 glade matches 1 run return 0",
+    "execute in minecraft:the_end run forceload add 4080 4176 4111 4191",
+    "stopsound @a[tag=g63_roster]",
+    "title @a[tag=g63_roster] times 10 50 15",
+    "title @a[tag=g63_roster] subtitle "+msg("Something is moving beyond the mountains.","gray"),
+    "title @a[tag=g63_roster] title "+msg("","white"),
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:entity.warden.heartbeat master @s ~ ~ ~ 1 .55",
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:entity.ender_dragon.growl master @s ~ ~ ~ 2 .5",
+    "execute in minecraft:the_end run kill @e[tag=g70_kaiju]",
+    f"execute in minecraft:the_end run summon glade:world_ender {endx70} -35 {endz70+88} {{NoAI:1b,Invulnerable:1b,Silent:1b,NoGravity:1b,PersistenceRequired:1b,Tags:[\"g70_kaiju\"],Rotation:[180f,0f]}}",
+    "execute in minecraft:the_end as @e[tag=g70_kaiju] run attribute @s minecraft:scale base set 32"])
+put("end70/rise",[
+    "execute in minecraft:the_end as @e[tag=g70_kaiju] at @s run tp @s ~ ~0.65 ~ 180 0",
+    "execute in minecraft:the_end positioned 4096 105 4184 run particle minecraft:cloud ~ ~ ~ 16 3 12 .07 24 force @a[tag=g63_roster]"])
+put("end70/roar",[
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:entity.ender_dragon.growl master @s ~ ~ ~ 4 .5",
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:entity.warden.roar master @s ~ ~ ~ 2 .55",
+    "title @a[tag=g63_roster] times 5 60 15",
+    "title @a[tag=g63_roster] title "+msg("THE WORLD ENDER","dark_aqua")])
+put("end70/rumble",[
+    "execute as @a[tag=g63_roster] at @s run playsound minecraft:block.basalt.break master @s ~ ~ ~ 1 .5",
+    "execute as @a[tag=g63_roster] at @s run particle minecraft:cloud ~ ~.2 ~ 5 .1 5 .03 12 normal @s"])
+# Layer charge particles from the tail toward the head, in discrete
+# phases. Actual fullbright render layer remains a separate client task.
+for i in range(6):
+    z=4184+min(46,(5-i)*9);y=96+i*16
+    put(f"end70/charge_{i}",[
+        f"execute in minecraft:the_end positioned 4096 {y} {z} run particle minecraft:dust{{color:[0.1,0.75,1.0],scale:4.0}} ~ ~ ~ 4 5 4 .01 90 force @a[tag=g63_roster]",
+        f"execute as @a[tag=g63_roster] at @s run playsound minecraft:block.beacon.ambient master @s ~ ~ ~ 1 {0.6+i*.16:.2f}"])
+ft70=get("finale/tick").splitlines()
+ft70=[l.replace("matches 2190..","matches 2190.. unless score #endready70 glade matches 1") if "run function glade:finale/return" in l else l for l in ft70]
+assert any("unless score #endready70" in l and "finale/return" in l for l in ft70)
+ft70.extend([
+    "execute if score #endready70 glade matches 1 if score #g63_clock glade matches 2190 run function glade:end70/awaken",
+    "execute if score #endready70 glade matches 1 if score #g63_clock glade matches 2200..2391 run function glade:end70/rise",
+    *[f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {t} run function glade:end70/rumble" for t in range(2195,2390,20)],
+    "execute if score #endready70 glade matches 1 if score #g63_clock glade matches 2400 run function glade:end70/roar",
+    *[f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {2430+i*15} run function glade:end70/charge_{i}" for i in range(6)],
+    "execute if score #endready70 glade matches 1 if score #g63_clock glade matches 2580.. run function glade:finale/return"])
+put("finale/tick",ft70)
+put("finale/return",[
+    "execute in minecraft:the_end run kill @e[tag=g70_kaiju]",
+    "execute in minecraft:the_end run forceload remove 4080 4176 4111 4191",
+    *get("finale/return").splitlines()])
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
