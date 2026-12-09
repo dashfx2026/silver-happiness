@@ -3922,6 +3922,74 @@ put("round/init",get("round/init").strip()+"\nscoreboard players set #released67
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.6.6-alpha","2.6.7-alpha"))
 
+# v2.6.8 phase A: escape HUD, award reveal, and quiet ceremony lifecycle.
+# The shared scoreboard is used by the remaining runners until the quorum finishes.
+old68=get("round/objectives").splitlines()
+put("round/objectives_hunt68",old68)
+put("round/objectives_escape68",[
+    *[f"scoreboard players reset relay_{i} glade_objectives" for i in range(4)],
+    "scoreboard objectives modify glade_objectives displayname "+msg("ESCAPE","gold"),
+    "scoreboard players set exit_status glade_objectives 1",
+    "scoreboard players display name exit_status glade_objectives "+msg("Reach the castle sanctuary","green")])
+put("round/objectives",[
+    "execute if score #escape glade matches 1 run function glade:round/objectives_escape68",
+    "execute unless score #escape glade matches 1 run scoreboard objectives modify glade_objectives displayname "+msg("THE FINAL HUNT","dark_red"),
+    "execute unless score #escape glade matches 1 run function glade:round/objectives_hunt68"])
+# Award subtitles can hold a selector and score component without relying on chat.
+# Retain every tied player via the existing award tag; format damage in health points.
+for suffix,heading,metric,joke in awards65:
+    n="finale/"+suffix
+    lines=get(n).splitlines()
+    damage=suffix in ("award_1","award_2")
+    for i,line in enumerate(lines):
+        if " run title @a[tag=g63_roster] subtitle " not in line:continue
+        prefix=line.split(" run title ",1)[0]
+        units={"award_0":" deaths","award_1":" damage taken","award_2":" damage dealt","award_3":" cm walked","award_4":" cm fallen","award_5":" barrels opened","award_6":" deaths","extra_0":" kills","extra_1":" caches","extra_2":" assists","order_0":" place","order_1":" place"}[suffix]
+        value=[{"score":{"name":"#g63_best","objective":"glade"},"color":"aqua"}]
+        if damage:
+            lines[i:i]=[
+                "scoreboard players set #ten68 glade 10",
+                "scoreboard players operation #damage68 glade = #g63_best glade",
+                "scoreboard players operation #damage68 glade /= #ten68 glade",
+                "scoreboard players operation #fraction68 glade = #g63_best glade",
+                "scoreboard players operation #fraction68 glade %= #ten68 glade"]
+            i+=5
+            value=[{"score":{"name":"#damage68","objective":"glade"},"color":"aqua"},{"text":".","color":"aqua"},{"score":{"name":"#fraction68","objective":"glade"},"color":"aqua"}]
+        subtitle=[{"selector":"@a[tag=g63_award]","color":"white","separator":{"text":", ","color":"gray"}},{"text":" — ","color":"gray"}]+value+[{"text":units,"color":"aqua"}]
+        lines[i]=prefix+" run title @a[tag=g63_roster] subtitle "+json.dumps(subtitle)
+        break
+    put(n,lines)
+# Guard global winter encounter ticks as well as the individual spawn entry points.
+# The winter tick is registered independently of the main round tick.
+for n in ("winter/angel_spawn","winter/lurker_spawn","horror/spawn","horror/population65","horror/escalate","horror/random_event","winter/encounters","winter/angel_tick","winter/aquatic_tick"):
+    f=root/(n+".mcfunction")
+    if f.exists():
+        put(n,["execute if score #g63_active glade matches 1 run return 0","execute unless score #state glade matches 1 run return 0",*get(n).splitlines()])
+# Lock down before the first kill, and stop encounter sounds before starting music.
+lines68=get("finale/start").splitlines()
+idx68=next(i for i,l in enumerate(lines68) if l=="scoreboard players set #state glade 0")
+lines68[idx68+1:idx68+1]=[
+    "scoreboard players set #hunt glade 0",
+    "scoreboard players set #angel glade 0",
+    "scoreboard players set #angel_time glade 0",
+    "scoreboard players set #lurker_spawned glade 1",
+    "scoreboard players set #trial_lock glade 0",
+    "scoreboard players set #released67 glade 0",
+    "scoreboard players set #stand65 glade 3"]
+# Cancel scheduled spawn functions if any exist; don't cancel construction or credits.
+spawn68=set()
+for f in root.rglob("*.mcfunction"):
+    for target in re.findall(r"schedule function glade:([a-z0-9_/]+)",f.read_text()):
+        if target.startswith(("horror/","winter/angel","winter/lurker")):spawn68.add(target)
+lines68[idx68+8:idx68+8]=[f"schedule clear glade:{target}" for target in sorted(spawn68)]
+put("finale/start",lines68)
+# Native monster audio and movement must not continue for a dying hunter in the ceremony.
+p=java/"Hunter.java";j=p.read_text()
+# Do not use a repeated kill loop: entry points are blocked instead.
+# Keep version consistent with artifact metadata.
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.6.7-alpha","2.6.8-alpha"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
