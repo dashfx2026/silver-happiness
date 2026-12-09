@@ -4590,6 +4590,137 @@ put("end70/terrain_done",[
 # Deliberately do not redirect extraction until the palace and arrival
 # platform are constructed and tested.
 assert len(endbuild70)>100
+# v2.7 B2: detailed vanilla winter architecture. Coordinates are relative
+# to the isolated End island; all structure commands are clipped per chunk.
+endarch70=[]
+def ef70(x,z,X,Z,y,Y,block):
+    assert x<=X and z<=Z and y<=Y
+    for xx in range(x,X+1,16):
+        for zz in range(z,Z+1,16):
+            endarch70.append((xx,zz,min(xx+15,X),min(zz+15,Z),y,Y,block))
+def eb70(x,y,z,block):ef70(x,z,x,z,y,y,block)
+# Arrival promenade and central celebration plaza.
+ef70(-41,-47,41,47,81,111,"air")
+ef70(-5,-46,5,42,80,80,"polished_andesite")
+ef70(-18,2,18,31,80,80,"smooth_quartz")
+for x in range(-18,19,6):
+    for z in range(2,32,6):
+        eb70(x,80,z,"sea_lantern")
+for x in (-7,7):
+    for z in range(-42,42,8):
+        ef70(x,z,x,z,81,84,"dark_oak_fence")
+        eb70(x,85,z,"lantern")
+# Palace at the northern end: white stone, blue roofs and warm gold trim.
+ef70(-29,-43,29,-13,80,80,"polished_diorite")
+ef70(-25,-40,25,-16,81,102,"quartz_bricks")
+ef70(-23,-38,23,-18,82,101,"air")
+ef70(-24,-39,24,-17,81,81,"smooth_quartz")
+ef70(-24,-39,24,-17,102,102,"dark_prismarine")
+ef70(-4,-16,4,-16,82,89,"air")
+for x in range(-20,21,8):
+    for z in (-40,-16):
+        ef70(x-1,z,x+1,z,86,95,"light_blue_stained_glass")
+        ef70(x-2,z,x-2,z,83,101,"quartz_pillar")
+        ef70(x+2,z,x+2,z,83,101,"quartz_pillar")
+for z in range(-34,-20,7):
+    for x in (-25,25):
+        ef70(x,z-1,x,z+1,86,95,"light_blue_stained_glass")
+# Four corner towers and one taller central spire.
+for tx,tz,radius,height in [(-25,-40,5,110),(25,-40,5,110),(-25,-16,5,110),(25,-16,5,110),(0,-34,6,119)]:
+    ef70(tx-radius,tz-radius,tx+radius,tz+radius,81,height,"quartz_bricks")
+    ef70(tx-radius+1,tz-radius+1,tx+radius-1,tz+radius-1,82,height-1,"air")
+    for y in range(88,height-1,7):
+        for x,z in ((tx-radius,tz),(tx+radius,tz),(tx,tz-radius),(tx,tz+radius)):
+            eb70(x,y,z,"light_blue_stained_glass")
+            eb70(x,y+1,z,"light_blue_stained_glass")
+    ef70(tx-radius-1,tz-radius-1,tx+radius+1,tz+radius+1,height,height,"gold_block")
+    for k in range(radius+1):
+        rr=radius+1-k
+        ef70(tx-rr,tz-rr,tx+rr,tz+rr,height+1+k*2,height+2+k*2,"dark_prismarine")
+    eb70(tx,height+3+radius*2,tz,"sea_lantern")
+# Main hall furnishings, accessible from the south entrance.
+ef70(-2,-37,2,-18,81,81,"red_carpet")
+for x in (-15,15):
+    ef70(x-3,-34,x+3,-23,82,82,"dark_oak_planks")
+    for z in range(-33,-23,2):
+        eb70(x-4,82,z,"spruce_stairs[facing=east]")
+        eb70(x+4,82,z,"spruce_stairs[facing=west]")
+        eb70(x,83,z,"flower_pot")
+for x in (-10,10):
+    for z in (-34,-22):
+        ef70(x,z,x,z,98,100,"chain")
+        eb70(x,97,z,"lantern")
+# Ten furnished cottages, individually varied roof and trim colors.
+for side in (-1,1):
+    for i,z in enumerate((-3,7,17,27,37)):
+        x=side*30;lo=x-5;hi=x+5;front=z-4;back=z+4
+        wall=("spruce_planks","dark_oak_planks","stripped_spruce_log","bricks","white_terracotta")[i]
+        roof=("dark_prismarine","red_nether_bricks","dark_oak_planks","bricks","spruce_planks")[i]
+        ef70(lo,front,hi,back,80,80,"stone_bricks")
+        ef70(lo,front,hi,back,81,85,wall)
+        ef70(lo+1,front+1,hi-1,back-1,81,85,"air")
+        doorx=hi if side<0 else lo
+        ef70(doorx,z,doorx,z,81,82,"air")
+        for zz in (front,back):
+            ef70(x-1,zz,x+1,zz,83,84,"glass_pane")
+        for xx in (lo,hi):
+            for zz in (front,back):ef70(xx,zz,xx,zz,81,85,"stripped_dark_oak_log")
+        for k in range(5):
+            ef70(lo-1+k,front-1,lo-1+k,back+1,86+k,86+k,roof)
+            ef70(hi+1-k,front-1,hi+1-k,back+1,86+k,86+k,roof)
+            ef70(lo+k,front,hi-k,front,86+k,86+k,wall)
+            ef70(lo+k,back,hi-k,back,86+k,86+k,wall)
+            if k%2==0:
+                ef70(lo-1+k,front-1,lo-1+k,back+1,87+k,87+k,"snow_block")
+                ef70(hi+1-k,front-1,hi+1-k,back+1,87+k,87+k,"snow_block")
+        ef70(x-1,front-1,x+1,back+1,91,91,roof)
+        ef70(x+2,back-1,x+3,back,86,93,"bricks")
+        eb70(x+2,94,back-1,"campfire")
+        eb70(x,85,z,"lantern")
+        eb70(x-3,81,z-2,"bookshelf")
+        eb70(x-2,81,z-2,"barrel")
+        eb70(x+2,81,z+2,"spruce_stairs[facing=west]")
+        eb70(x+1,81,z+2,"spruce_planks")
+        eb70(x+1,82,z+2,"flower_pot")
+        ef70(x-1,z-1,x+1,z+1,81,81,"red_carpet")
+        eb70(doorx,84,z,"lantern")
+        ef70(min(doorx,side*19),z,max(doorx,side*19),z,80,80,"polished_andesite")
+# The central Christmas tree has stepped irregular evergreen branches,
+# inset colored ornaments, gold star and wrapped gifts.
+ef70(-1,17,1,19,81,103,"spruce_log")
+for y in range(84,104):
+    rr=max(1,9-(y-84)//3)
+    for x in range(-rr,rr+1):
+        for z in range(18-rr,19+rr):
+            if math.hypot(x,z-18)<=rr+.35 and (y%3!=0 or abs(x)+abs(z-18)<rr):
+                block="spruce_leaves[persistent=true]"
+                if abs(math.hypot(x,z-18)-rr)<1 and endrng70.random()<.12:
+                    block=endrng70.choice(["redstone_block","gold_block","blue_ice","sea_lantern"])
+                eb70(x,y,z,block)
+ef70(0,18,0,18,104,108,"gold_block")
+ef70(-2,18,2,18,106,106,"gold_block")
+ef70(0,16,0,20,106,106,"gold_block")
+for i,(x,z) in enumerate([(-7,13),(7,13),(-5,23),(5,23),(-9,18),(9,18)]):
+    ef70(x,z,x+2,z+2,81,82,("red_wool","green_wool","blue_wool")[i%3])
+    ef70(x+1,z,x+1,z+2,83,83,"yellow_wool")
+    ef70(x,z+1,x+2,z+1,83,83,"yellow_wool")
+# Keep all pieces ordered within each chunk, even for walls and roofs that
+# cross chunk boundaries. Force and release only the current chunk.
+archchunks70={}
+for x,z,X,Z,y,Y,block in endarch70:
+    for cx in range(x//16,X//16+1):
+        for cz in range(z//16,Z//16+1):
+            a,b=max(x,cx*16),max(z,cz*16)
+            A,B=min(X,cx*16+15),min(Z,cz*16+15)
+            archchunks70.setdefault((cx,cz),[]).append(fill(endx70+a,endz70+b,endx70+A,endz70+B,y,Y,block))
+arch70=sorted(archchunks70.items())
+put("end70/terrain_done",[call("end70/arch_load_0")])
+for i,((cx,cz),cmds) in enumerate(arch70):
+    x,z=endx70+cx*16,endz70+cz*16
+    put(f"end70/arch_load_{i}",[f"execute in minecraft:the_end run forceload add {x} {z}",f"schedule function glade:end70/arch_build_{i} 5t replace"])
+    put(f"end70/arch_build_{i}",[*["execute in minecraft:the_end run "+c for c in cmds],f"execute in minecraft:the_end run forceload remove {x} {z}",call(f"end70/arch_load_{i+1}") if i+1<len(arch70) else call("end70/ready")])
+put("end70/ready",["scoreboard players set #endbuild70 glade 0","scoreboard players set #endready70 glade 1","tellraw @a "+msg("Winter sanctuary and palace are ready.","green")])
+assert len(arch70)>20
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
