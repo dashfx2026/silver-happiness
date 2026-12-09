@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.6.5 gameplay and validate references
+      - name: Generate v2.6.6 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: security-audit-v2.6.5
+          name: security-audit-v2.6.6
           path: project/security/
           if-no-files-found: warn
       - name: Headless Minecraft command-loading smoke test
@@ -244,6 +244,22 @@ jobs:
               def check(command):
                   result=rcon(command)
                   if "Test passed" not in result: raise RuntimeError("Gameplay assertion failed: "+command+" "+result)
+              # Flyers spawned above the finished wall must descend below its top.
+              for kind in ("angel","dread_sovereign"):
+                  rcon("summon glade:"+kind+" 45 -27 105")
+                  time.sleep(1)
+                  rcon("execute store result score ci_fly_y glade run data get entity @e[type=glade:"+kind+",limit=1] Pos[1] 100")
+                  check("execute if score ci_fly_y glade matches ..-3500")
+                  rcon("kill @e[type=glade:"+kind+"]")
+              # Exercise the actual profile-bearing mimic macro independently of player deaths.
+              rcon("scoreboard objectives add g65_mimics dummy")
+              rcon('data modify storage glade:mimic data set value {owner:"m66_ci",name:"Steve"}')
+              rcon("execute positioned 105 -44 75 run function glade:mimic/spawn with storage glade:mimic data")
+              check("execute if entity @e[type=glade:mimic,tag=m66_ci]")
+              check("execute if score m66_ci g65_mimics matches 1")
+              rcon("execute store result score ci_mimic_hp glade run attribute @e[type=glade:mimic,tag=m66_ci,limit=1] minecraft:max_health base get")
+              check("execute if score ci_mimic_hp glade matches 10")
+              rcon("kill @e[type=glade:mimic,tag=m66_ci]")
               # Empty safe areas must not spend their shared timer.
               rcon("scoreboard players set #rest0 glade 1400")
               rcon("function glade:rest/tick")
@@ -395,7 +411,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.6.5-Naughty-List
+          name: THE-GLADE-v2.6.6-Creatures-and-Atmosphere
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
