@@ -3459,6 +3459,72 @@ put("round/init",get("round/init").strip()+"\nscoreboard objectives add g65_mimi
 for n in ["stop","round/dawn","round/win","finale/start"]:
     put(n,get(n).strip()+"\nkill @e[tag=g65_mimic]")
 
+# v2.6.5 phase E: dedicated zombie-derived mimic, synchronized profile carrier.
+# The head item is used as an internal profile carrier, hidden by the renderer.
+p=java/"Glade.java";j=p.read_text()
+anchor65=" private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register("
+assert anchor65 in j
+j=j.replace(anchor65,''' public static final DeferredHolder<EntityType<?>,EntityType<net.minecraft.world.entity.monster.Zombie>> MIMIC = TYPES.registerEntityType("mimic",net.minecraft.world.entity.monster.Zombie::new,MobCategory.MONSTER,b->b.sized(.6f,1.95f).fireImmune());
+'''+anchor65)
+anchor65="  e.put(HOLLOW.get(),"
+assert anchor65 in j
+j=j.replace(anchor65,"  e.put(MIMIC.get(),net.minecraft.world.entity.monster.Zombie.createAttributes().build());\n"+anchor65)
+p.write_text(j)
+# Minecraft's normal zombie renderer supplies walking and attack motion.
+# Its render state carries the resolved texture and the matching model type.
+(java/"MimicRenderer.java").write_text('''package glade;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+public final class MimicRenderer extends HumanoidMobRenderer<Zombie,MimicRenderer.State,PlayerModel> {
+ public static final class State extends HumanoidRenderState {
+  public Identifier skin=DefaultPlayerSkin.getDefaultTexture();
+ }
+ public MimicRenderer(EntityRendererProvider.Context context){
+  super(context,new PlayerModel(context.bakeLayer(ModelLayers.PLAYER),false),.45f);
+ }
+ @Override public State createRenderState(){return new State();}
+ @Override public Identifier getTextureLocation(State state){return state.skin;}
+ @Override public void extractRenderState(Zombie entity,State state,float partialTick){
+  super.extractRenderState(entity,state,partialTick);
+  state.skin=DefaultPlayerSkin.getDefaultTexture();
+  var profile=entity.getItemBySlot(EquipmentSlot.HEAD).get(DataComponents.PROFILE);
+  if(profile!=null){
+   var connection=Minecraft.getInstance().getConnection();
+   if(connection!=null){
+    var info=connection.getPlayerInfo(profile.name().orElse(""));
+    if(info!=null)state.skin=info.getSkin().body().texturePath();
+   }
+  }
+ }
+}
+''')
+p=java/"Client.java";j=p.read_text()
+anchor65="  e.registerEntityRenderer(Glade.HOLLOW.get(),"
+assert anchor65 in j
+j=j.replace(anchor65,"  e.registerEntityRenderer(Glade.MIMIC.get(),MimicRenderer::new);\n"+anchor65)
+p.write_text(j)
+put("mimic/spawn",get("mimic/spawn").replace("minecraft:zombie","glade:mimic").replace("type=zombie","type=glade:mimic"))
+# Count living copies instead of limiting lifetime deaths; preserve global cap.
+p=java/"Mimics.java";j=p.read_text()
+j=j.replace('if score "+owner+" g65_mimics matches ..1','if score "+owner+" g65_mimics matches ..1')
+anchor65='  String command="execute if score'
+assert anchor65 in j
+j=j.replace(anchor65,'  server.getCommands().performPrefixedCommand(source,"execute store result score "+owner+" g65_mimics if entity @e[type=glade:mimic,tag="+owner+"]");\n'+anchor65)
+p.write_text(j)
+# Never drop the profile carrier, and never turn into a drowned.
+put("mimic/spawn",get("mimic/spawn").replace("IsBaby:0b","IsBaby:0b,DrownedConversionTime:-1"))
+# Preserve human-readable language entries without a visible custom name.
+ll65=json.loads(lang.read_text());ll65["entity.glade.mimic"]="Mimic";lang.write_text(json.dumps(ll65))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
