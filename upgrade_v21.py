@@ -4526,7 +4526,7 @@ for name,parts in material70.items():
 # Register a GeckoLib AutoGlowingGeoLayer on each native hunter renderer.
 # Keep the profile-based mimic renderer intact; it is intentionally disguised.
 p=java/"Client.java";j=p.read_text()
-j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer<>(renderer));return renderer;}',j)
+j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new software.bernie.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer<>(renderer));return renderer;}',j)
 assert n70==10,n70
 p.write_text(j)
 # Prefer local emissive materials rather than through-wall outlines for
@@ -4534,6 +4534,62 @@ p.write_text(j)
 put("horror/aura70",[
     "execute if score #g63_active glade matches 1 run return 0",
     *[f"effect clear @e[type=glade:{kind}] glowing" for kind in aura70 if kind!="angel"]])
+# v2.7 B1: build an isolated winter island in the actual End, away from
+# the vanilla dragon arena. Chunk-sized staged construction keeps each fill
+# below the command limit and waits for forced chunks to become available.
+endrng70=random.Random(27001)
+endx70,endz70=4096,4096
+endbuild70=[]
+for cx in range(-6,7):
+    for cz in range(-6,7):
+        x=endx70+cx*16;z=endz70+cz*16
+        cmds=[]
+        for dx in range(0,16,4):
+            for dz in range(0,16,4):
+                a,b=x+dx,z+dz
+                rx,rz=a+2-endx70,b+2-endz70
+                d=math.hypot(rx,rz)
+                if d>103+3*math.sin(math.atan2(rz,rx)*5):continue
+                h=80+int(2*math.sin(rx/14)+2*math.cos(rz/18))
+                if abs(rx)<42 and abs(rz)<48:h=80
+                if d>70:
+                    h+=int((d-70)*.82+6*math.sin(rx/8)*math.cos(rz/11))
+                bottom= max(43,74-int((103-d)*.25))
+                cmds.extend([fill(a,b,a+3,b+3,bottom,h-2,"stone"),fill(a,b,a+3,b+3,h-1,h-1,"packed_ice" if d>85 else "dirt"),fill(a,b,a+3,b+3,h,h,"snow_block")])
+                # Irregular icy summit cap and scattered snowy spruce.
+                if d>81 and h>95:cmds.append(fill(a,b,a+3,b+3,h-1,h,"packed_ice"))
+                if 48<d<78 and endrng70.random()<.21:
+                    tx,tz=a+1,b+1;th=endrng70.randint(5,8)
+                    cmds.append(fill(tx,tz,tx,tz,h+1,h+th,"spruce_log"))
+                    for yy in range(3,th+1):
+                        w=1 if yy>=th-1 else 2
+                        # Keep foliage within this forced chunk.
+                        cmds.append(fill(max(x,tx-w),max(z,tz-w),min(x+15,tx+w),min(z+15,tz+w),h+yy,h+yy,"spruce_leaves[persistent=true]"))
+                        if yy==th:cmds.append(setb(tx,h+yy+1,tz,"snow_block"))
+                # Frozen pools on the lower terraces, outside the central plaza.
+                if ((rx+54)**2+(rz-18)**2<13**2 or (rx-54)**2+(rz+18)**2<12**2):
+                    cmds.extend([fill(a,b,a+3,b+3,h-1,h-1,"blue_ice"),fill(a,b,a+3,b+3,h,h,"packed_ice")])
+        if cmds:endbuild70.append((x,z,cmds))
+# Build controls are intentionally separate from the overworld setup.
+put("end70/prepare",[
+    "execute if score #endbuild70 glade matches 1 run return 0",
+    "scoreboard players set #endready70 glade 0",
+    "scoreboard players set #endbuild70 glade 1",
+    "tellraw @a "+msg("Preparing the winter sanctuary in the End.","aqua"),
+    call("end70/load_0")])
+for i,(x,z,cmds) in enumerate(endbuild70):
+    put(f"end70/load_{i}",[f"execute in minecraft:the_end run forceload add {x} {z}",f"schedule function glade:end70/terrain_{i} 5t replace"])
+    put(f"end70/terrain_{i}",[
+        *["execute in minecraft:the_end run "+c for c in cmds],
+        f"execute in minecraft:the_end run forceload remove {x} {z}",
+        call(f"end70/load_{i+1}") if i+1<len(endbuild70) else call("end70/terrain_done")])
+put("end70/terrain_done",[
+    "scoreboard players set #endbuild70 glade 0",
+    "scoreboard players set #endready70 glade 1",
+    "tellraw @a "+msg("Winter sanctuary terrain is ready.","green")])
+# Deliberately do not redirect extraction until the palace and arrival
+# platform are constructed and tested.
+assert len(endbuild70)>100
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
