@@ -4408,6 +4408,45 @@ ft68=get("finale/tick")
 for old,new in ((2100,2190),(2000,2090),(1900,1990),(1790,1880)):
     ft68=ft68.replace(f"matches {old}",f"matches {new}")
 put("finale/tick",ft68.strip()+"\nexecute if score #g63_clock glade matches 1790 run function glade:finale/torch_award")
+# D6: 26.1 adventure predicates use a single block predicate object.
+for f in modifier68.glob("*_torch.json"):
+    d=json.loads(f.read_text())
+    for key in ("minecraft:can_place_on","minecraft:can_break"):
+        d["components"][key]=d["components"][key]["predicates"][0]
+    json68(f,d)
+# Persist the pending torch count in the world scoreboard, rather than a
+# process-local map. Restoring only subtracts the quantity actually inserted.
+p=java/"Glade.java";j=p.read_text()
+start=j.index(" private static final java.util.Map<java.util.UUID,java.util.List<net.minecraft.world.item.ItemStack>> heldTrail68")
+end=j.index(" private static void convertTrail68",start)
+j=j[:start]+''' private static void keepTrail68(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event){
+  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!player.entityTags().contains("glade_runner"))return;
+  int[] count={0};
+  event.getDrops().removeIf(drop->{if(isTrail68(drop.getItem())||drop.getItem().is(net.minecraft.world.item.Items.TORCH)){count[0]+=drop.getItem().getCount();return true;}return false;});
+  if(count[0]>0){
+   var level=(net.minecraft.server.level.ServerLevel)player.level();var server=level.getServer();
+   server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(level).withSuppressedOutput(),"scoreboard players add "+player.getScoreboardName()+" g68_pending "+count[0]);
+  }
+ }
+ private static void restoreTrail68(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerRespawnEvent event){}
+'''+j[end:]
+start=j.index(" var pending=heldTrail68.remove")
+end=j.index("\n",start)
+j=j[:start]+''' var pendingObj=board.getObjective("g68_pending");
+  if(pendingObj!=null && player.isAlive()){
+   var pendingScore=board.getPlayerScoreInfo(player,pendingObj);
+   if(pendingScore!=null && pendingScore.value()>0){
+    int count=Math.min(64,pendingScore.value());var stack=new net.minecraft.world.item.ItemStack(desired,count);inv.add(stack);
+    int inserted=count-stack.getCount();
+    if(inserted>0){var level=(net.minecraft.server.level.ServerLevel)player.level();var server=level.getServer();
+     server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(level).withSuppressedOutput(),"scoreboard players remove "+player.getScoreboardName()+" g68_pending "+inserted);}
+   }
+  }'''+j[end:]
+p.write_text(j)
+lines68=get("torch/init").splitlines()
+lines68.insert(0,"scoreboard objectives add g68_pending dummy")
+lines68.insert(-1,"scoreboard players reset * g68_pending")
+put("torch/init",lines68)
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
