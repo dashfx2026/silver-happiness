@@ -4526,7 +4526,7 @@ for name,parts in material70.items():
 # Register a GeckoLib AutoGlowingGeoLayer on each native hunter renderer.
 # Keep the profile-based mimic renderer intact; it is intentionally disguised.
 p=java/"Client.java";j=p.read_text()
-j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer<>(renderer));return renderer;}',j)
+j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer(renderer));return renderer;}',j)
 assert n70==10,n70
 p.write_text(j)
 # Prefer local emissive materials rather than through-wall outlines for
@@ -4771,6 +4771,58 @@ put("tick",get("tick").strip()+"\nexecute if entity @a[tag=g63_done] if score #a
 # Start background End construction after overworld generation, but do not
 # block the stable extraction fallback if it is unfinished.
 put("build/ring_finish",get("build/ring_finish").strip()+"\nexecute unless score #endready70 glade matches 1 run function glade:end70/prepare")
+# v2.7 D1: the World Ender is an original, cinematic-only giant.
+# Build at manageable model scale, then enlarge using the entity scale
+# attribute. A 60 model-unit silhouette at scale 32 is ~120 blocks tall.
+world70=[root64,
+ bone68("body",[0,25,0],"root",c68(-8,19,-5,16,11,13),c68(-10,29,-6,20,12,14,"plate"),c68(-8,40,-5,16,8,12),c68(-5,27,-8,10,15,3,"bone"),c68(-4,40,-8,8,5,3,"plate")),
+ bone68("neck",[0,45,0],"body",c68(-6,44,-5,12,9,10),c68(-5,49,-7,10,7,9,"plate")),
+ bone68("head",[0,53,-4],"neck",c68(-6,52,-10,12,7,11),c68(-5,53,-15,10,4,7,"plate"),c68(-4,55,-16,8,2,3,"shadow"),c68(-6,56,-11,2,2,3,"glow"),c68(4,56,-11,2,2,3,"glow"),c68(-6,58,-8,4,2,6,"plate"),c68(2,58,-8,4,2,6,"plate")),
+ bone68("jaw",[0,52,-5],"head",c68(-5,49,-16,10,3,12,"skin"),c68(-4,52,-14,8,1,8,"glow"),*[c68(x,52,-15,1,2,1,"bone") for x in (-4,-2,0,2,4)])]
+wr70={("body",2):[-10,0,0],("neck",1):[15,0,0]}
+wm70={"body":[1.5,0,1],"neck":[2,2,0],"head":[2,3,0],"jaw":[4,0,0]}
+for side,sign in (("left",1),("right",-1)):
+    x=sign*8;n=side+"_leg"
+    world70.append(bone68(n,[x,25,1],"root",c68(x-4,14,-4,8,13,9,"plate"),c68(x-3,5,-2,6,11,7),c68(x-4,0,-7,8,6,13,"plate"),*[c68(x+u,0,-9,2,3,4,"bone") for u in (-3,0,3)]))
+    wr70[(n,0)]=[-17,0,sign*7];wr70[(n,1)]=[15,0,0]
+    x=sign*11;n=side+"_arm"
+    world70.append(bone68(n,[x,41,0],"body",c68(x-3,34,-3,6,9,7,"plate"),c68(x-2.5,27,-6,5,9,5),c68(x-3,25,-8,6,4,5,"skin"),*[c68(x+u,23,-9,1.3,4,2,"bone") for u in (-2,0,2)]))
+    wr70[(n,0)]=[0,0,sign*17];wr70[(n,1)]=[-30,0,0]
+    wm70[n]=[4,0,sign*2]
+# Layered back plates, with bright narrow cores and dark armored edges.
+for i,(y,z,h) in enumerate([(25,8,7),(32,8,9),(39,7,11),(46,6,10),(53,3,6)]):
+    n=f"spine_{i}"
+    world70.append(bone68(n,[0,y,z],"body" if i<4 else "neck",c68(-2,y,z,4,h,7,"plate"),c68(-.8,y+1,z+4,1.6,h-1,3,"glow"),c68(-1,y+h-1,z+3,2,3,3,"glow")))
+    wr70[(n,0)]=[30,0,0];wr70[(n,1)]=[30,0,0]
+parent="body"
+for i in range(7):
+    z=7+i*7;y=max(5,22-i*3);w=max(2,9-i)
+    n=f"tail_{i}"
+    world70.append(bone68(n,[0,y,z],parent,c68(-w/2,y-w/2,z,w,w,8,"plate"),c68(-1,y+w/2,z+2,2,max(2,6-i),4,"glow")))
+    wm70[n]=[0,3+i,0];parent=n
+titan68("world_ender",world70,wm70,palette66((45,48,53),(138,152,161),(58,218,255),(15,20,27),(65,77,87)),wr70,"armor")
+animation66("world_ender",3.4,wave66(wm70,.3),wave66(wm70,.6),{"jaw":{"rotation":[[0,0,0],[35,0,0],[35,0,0],[0,0,0]]},"head":{"rotation":[[0,0,0],[-12,0,0],[0,0,0],[0,0,0]]}},5.0)
+geo70=assets/"geckolib/models/entity/world_ender.geo.json"
+g70=json.loads(geo70.read_text())
+g70["minecraft:geometry"][0]["description"].update({"visible_bounds_width":12,"visible_bounds_height":8,"visible_bounds_offset":[0,2,0]})
+geo70.write_text(json.dumps(g70))
+# Register using the same native hunter renderer; no AI or damage in cinematic.
+p=java/"Glade.java";j=p.read_text()
+anchor70=" private static DeferredHolder<EntityType<?>,EntityType<Hunter>> register("
+assert j.count(anchor70)==1
+j=j.replace(anchor70,' public static final DeferredHolder<EntityType<?>,EntityType<Hunter>> WORLD_ENDER = register("world_ender",1.4f,3.8f);\n'+anchor70)
+j=j.replace("  e.put(HOLLOW.get(),","  e.put(WORLD_ENDER.get(),Hunter.stats(100,.01,0,1,1).build());\n  e.put(HOLLOW.get(),")
+p.write_text(j)
+p=java/"Client.java";j=p.read_text()
+anchor70="  e.registerEntityRenderer(Glade.HOLLOW.get(),"
+assert j.count(anchor70)==1
+j=j.replace(anchor70,"  e.registerEntityRenderer(Glade.WORLD_ENDER.get(),c->new GeoEntityRenderer<>(c,Glade.WORLD_ENDER.get()));\n"+anchor70)
+p.write_text(j)
+put("end70/world_ender_test",[
+    f"execute in minecraft:the_end run summon glade:world_ender {endx70} 90 {endz70+88} {{NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b,Tags:[\"g70_kaiju\"]}}",
+    "execute in minecraft:the_end as @e[tag=g70_kaiju] run attribute @s minecraft:scale base set 32",
+    "execute in minecraft:the_end as @e[tag=g70_kaiju] run data merge entity @s {Rotation:[180f,0f]}"])
+put("end70/world_ender_clear",["execute in minecraft:the_end run kill @e[tag=g70_kaiju]"])
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
