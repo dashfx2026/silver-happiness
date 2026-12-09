@@ -3574,6 +3574,57 @@ public final class MimicRenderer extends LivingEntityRenderer<Zombie,AvatarRende
  }
 }
 ''')
+# v2.6.6 phase A: collision-box flight ceiling, ranged casting, mimic infection.
+p=java/"Hunter.java";j=p.read_text()
+# Enforce ceiling before movement as well as after vanilla physics, including idle.
+# The shortest ordinary maze walls terminate at Y=-33; stay below that plane.
+anchor66="  super.tick();"
+assert anchor66 in j
+j=j.replace(anchor66,'''  boolean ceiling66=getType()==Glade.ANGEL.get() || getType()==Glade.DREAD_SOVEREIGN.get();
+  double roof66=-34.0;
+  if (level() instanceof ServerLevel && ceiling66) {
+   double excess=getBoundingBox().maxY-roof66;
+   if(excess>0){setPos(getX(),getY()-excess,getZ());setDeltaMovement(0,0,0);}
+   if(getBoundingBox().maxY+getDeltaMovement().y>roof66)setDeltaMovement(getDeltaMovement().x,0,getDeltaMovement().z);
+  }
+  super.tick();
+  if (level() instanceof ServerLevel && ceiling66 && getBoundingBox().maxY>roof66) {
+   setPos(getX(),getY()-(getBoundingBox().maxY-roof66),getZ());
+   setDeltaMovement(0,0,0);
+  }
+''',1)
+j=j.replace("Math.min(prey.getY()+5.0,-35.5)","Math.min(prey.getY()+5.0,roof66-getBbHeight())")
+# Keep a caster at a horizontal stand-off distance, not directly overhead.
+anchor66="    if (best<4) step=step.scale(.25);"
+assert anchor66 in j
+j=j.replace(anchor66,'''    if(getType()==Glade.DREAD_SOVEREIGN.get()){
+     var flat=new net.minecraft.world.phys.Vec3(prey.getX()-getX(),0,prey.getZ()-getZ());
+     double distance=flat.length();
+     var direction=distance>.05?flat.normalize():new net.minecraft.world.phys.Vec3(1,0,0);
+     double advance=distance>8?.25:distance<4?-.20:0;
+     step=new net.minecraft.world.phys.Vec3(direction.x*advance,Math.max(-.24,Math.min(.24,desiredY-getY())),direction.z*advance);
+    }
+'''+anchor66)
+# The old minimum squared range of 16 prevented attacks directly below it.
+# Use a sight-checked burst at every distance within range, including close combat.
+assert "best>=16 && best<=144 && tickCount%90==0" in j
+j=j.replace("best>=16 && best<=144 && tickCount%90==0","best<=196 && tickCount%55==0")
+j=j.replace("prey.hurtServer(winterLevel,damageSources().mobAttack(this),5.0f);","prey.hurtServer(winterLevel,damageSources().mobAttack(this),best<16?4.0f:6.0f);")
+p.write_text(j)
+# Remove the old high spawn point. A manually summoned flyer is clamped too.
+put("winter/angel_spawn",re.sub(r'(summon glade:angel -?\d+(?:\.\d+)? )-?\d+(?:\.\d+)?( )',r'\g<1>-43\2',get("winter/angel_spawn")))
+# Accept native Mimics as killers as well as all native hunters, including
+# manually summoned test entities. Round and victim eligibility still apply.
+p=java/"Mimics.java";j=p.read_text()
+old='''  if (!(event.getSource().getEntity() instanceof Hunter killer)) return;
+  if (!killer.entityTags().contains("glade_mob")) return;'''
+assert old in j
+j=j.replace(old,'''  var killer=event.getSource().getEntity();
+  if (killer==null || (!(killer instanceof Hunter) && killer.getType()!=Glade.MIMIC.get())) return;''')
+p.write_text(j)
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.6.5-alpha","2.6.6-alpha"))
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
