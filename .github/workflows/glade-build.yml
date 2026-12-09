@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.6.6 gameplay and validate references
+      - name: Generate v2.6.8 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: security-audit-v2.6.6
+          name: security-audit-v2.6.8
           path: project/security/
           if-no-files-found: warn
       - name: Headless Minecraft command-loading smoke test
@@ -372,11 +372,37 @@ jobs:
               for fn in pathlib.Path("src/main/resources/data/glade/function/build").glob("loot62_*.mcfunction"):
                   loot.update(re.findall(r"setblock (-?\d+ -?\d+ -?\d+) barrel",fn.read_text()))
               assert len(loot)==30,loot
+              # Exercise native torch block attachment and persistent marker cleanup.
+              colors=("red","blue","green","purple","orange","cyan","pink","yellow","white","lime","magenta","teal")
+              rcon("scoreboard objectives add g68_torchround dummy")
+              rcon("scoreboard players set #torch_epoch68 glade 2")
+              for color in colors:
+                  rcon("setblock 305 -44 105 glade:"+color+"_torch")
+                  check("execute if block 305 -44 105 glade:"+color+"_torch")
+                  rcon("setblock 305 -44 105 minecraft:air")
+              rcon("setblock 306 -44 105 minecraft:stone")
+              rcon("setblock 305 -44 105 glade:wall_blue_torch[facing=west]")
+              check("execute if block 305 -44 105 glade:wall_blue_torch[facing=west]")
+              rcon('summon minecraft:marker 305 -44 105 {Tags:["g68_trail","ci_trail"]}')
+              rcon("scoreboard players set @e[tag=ci_trail] g68_torchround 1")
+              time.sleep(1)
+              check("execute if block 305 -44 105 minecraft:air")
+              check("execute unless entity @e[tag=ci_trail]")
+              rcon("setblock 306 -44 105 minecraft:air")
+              # Check the escape-only HUD removes the completed relay entries.
+              rcon('scoreboard objectives add glade_objectives dummy')
+              rcon("scoreboard players set #escape glade 0")
+              rcon("function glade:round/objectives")
+              check("execute if score relay_0 glade_objectives matches 5")
+              rcon("scoreboard players set #escape glade 1")
+              rcon("function glade:round/objectives")
+              check("execute unless score relay_0 glade_objectives matches -2147483648..2147483647")
+              check("execute if score exit_status glade_objectives matches 1")
               # Exercise the ceremony scheduler in the headless server.
               rcon("function glade:finale/objectives")
               rcon("function glade:finale/start")
               check("execute if score #g63_active glade matches 1")
-              rcon("scoreboard players set #g63_clock glade 2099")
+              rcon("scoreboard players set #g63_clock glade 2189")
               time.sleep(1)
               check("execute if score #g63_active glade matches 0")
               finale=pathlib.Path("src/main/resources/data/glade/function/finale")
@@ -411,7 +437,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.6.6-Creatures-and-Atmosphere
+          name: THE-GLADE-v2.6.8-Personal-Trails
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
