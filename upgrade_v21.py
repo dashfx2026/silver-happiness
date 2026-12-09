@@ -119,6 +119,11 @@ for c in sorted(outer-set().union(*themes)):
     x,z=center(c)
     floor={"frost":"polished_andesite","crypt":"polished_blackstone","ruins":"polished_tuff","forge":"deepslate_tiles","core":"cobbled_deepslate"}[sector(c)]
     build.append(fill(x-2,z-2,x+2,z+2,-61,-61,floor))
+    # Patterned wear and contrasting floor bands; no changes to walkable geometry.
+    floor66={"frost":("polished_diorite","andesite","stone_bricks"),"crypt":("blackstone","cracked_polished_blackstone_bricks","polished_basalt"),"ruins":("mossy_cobblestone","cracked_stone_bricks","coarse_dirt"),"forge":("tuff_bricks","polished_deepslate","waxed_exposed_cut_copper"),"core":("cobbled_deepslate","polished_tuff","cracked_deepslate_bricks")}[sector(c)]
+    build.append(fill(x-2,z-2,x-1,z+2,-61,-61,floor66[0]))
+    build.append(fill(x+2,z-2,x+2,z+2,-61,-61,floor66[1]))
+    if (c[0]+c[1])%3==0:build.append(fill(x,z-1,x+1,z,-61,-61,floor66[2]))
 # Pillars at intersections keep walls connected without closing walkways.
 for x in range(0,M+1,S):
     for z in range(0,M+1,S):
@@ -1165,7 +1170,7 @@ for c in sorted(outer):
     for a in neighbors(c):
         if a not in outer or a in trial or c>a or edge(c,a) not in opened:continue
         u,v=center(a);a0,b0=(x+u)//2,(z+v)//2
-        v24_lights.append(f"execute if block {a0} -59 {b0} air run "+setb(a0,-59,b0,"light[level=14]"))
+        v24_lights.append(f"execute if block {a0} -59 {b0} air run "+setb(a0,-59,b0,"light[level=15]"))
 # Highlight skulls, altars, machinery and themed decor without overwriting them.
 for r in themes[1:]:
     x,z,X,Z=bounds(r)
@@ -2145,7 +2150,19 @@ pal62={
 "bone":(["soul_soil","cobbled_deepslate","coarse_dirt","polished_blackstone"],["deepslate_bricks","bone_block","polished_blackstone_bricks","cracked_deepslate_bricks"]),
 "sculk":(["deepslate_tiles","sculk","warped_planks","polished_deepslate"],["deepslate_tiles","sculk","warped_planks","cracked_deepslate_tiles"]),
 "camp":(["moss_block","rooted_dirt","mossy_cobblestone","coarse_dirt"],["mossy_stone_bricks","cobblestone","mossy_cobblestone","spruce_log"])}
-def biome62(x,z):return min(sites,key=lambda p:(p[1]-x)**2+(p[2]-z)**2)[3]
+# v2.6.6 environmental districts: additional anchors do not reserve chambers
+# or modify the perimeter maze graph.
+pal62.update({
+"grove":(["rooted_dirt","moss_block","coarse_dirt","mossy_cobblestone","cherry_planks"],["mossy_stone_bricks","stripped_cherry_log","cherry_leaves[persistent=true]","mossy_cobblestone"]),
+"crystal":(["calcite","polished_diorite","amethyst_block","smooth_basalt"],["smooth_basalt","calcite","amethyst_block","budding_amethyst"]),
+"crimson":(["crimson_nylium","nether_bricks","crimson_planks","red_nether_bricks"],["blackstone","red_nether_bricks","crimson_hyphae","nether_wart_block"]),
+"catacomb":(["smooth_sandstone","brown_terracotta","cut_sandstone","chiseled_sandstone"],["sandstone","bone_block","chiseled_sandstone","brown_terracotta"]),
+"marsh":(["packed_mud","mud_bricks","moss_block","muddy_mangrove_roots"],["mud_bricks","mangrove_roots","stripped_mangrove_log","mossy_stone_bricks"]),
+"foundry":(["tuff_bricks","waxed_exposed_cut_copper","polished_tuff","waxed_oxidized_cut_copper"],["tuff_bricks","waxed_oxidized_copper","waxed_cut_copper","chiseled_tuff_bricks"])})
+district66=[("Forgotten Grove",-23,100,"grove"),("Crystal Caverns",52,-23,"crystal"),("Crimson Woods",195,-23,"crimson"),("Forgotten Catacombs",230,112,"catacomb"),("Rotting Marsh",145,230,"marsh"),("Abandoned Foundry",-23,205,"foundry")]
+def biome62(x,z):return min(sites+district66,key=lambda p:(p[1]-x)**2+(p[2]-z)**2)[3]
+rr66=random.Random(266)
+lights66={"grove":"pearlescent_froglight","crystal":"sea_lantern","crimson":"shroomlight","catacomb":"ochre_froglight","marsh":"verdant_froglight","foundry":"waxed_copper_bulb[lit=true]","ice":"sea_lantern","temple":"ochre_froglight","chasm":"ochre_froglight","lava":"shroomlight","bone":"ochre_froglight","sculk":"sea_lantern","camp":"verdant_froglight"}
 def site62(x,z,X,Z):
     return any(x<=u+12 and X>=u-12 and z<=v+12 and Z>=v-12 for _,u,v,_ in sites)
 def escape62(x,z,X,Z):return X>=210 and z<=109 and Z>=101
@@ -2161,8 +2178,12 @@ for a,b in sorted(rc):
     floors,walls=pal62[biome62(x,z)]
     for u in range(x,X+1,2):
         for v in range(z,Z+1,2):
-            new62.append(fill(u,v,min(u+1,X),min(v+1,Z),-61,-61,rr62.choice(floors)))
-    new62.append(setb((x+X)//2,-61,(z+Z)//2,"ochre_froglight"))
+            new62.append(fill(u,v,min(u+1,X),min(v+1,Z),-61,-61,(lambda sampled: sampled if rr66.random()<.48 else floors[0])(rr62.choice(floors))))
+    kind66=biome62(x,z)
+    new62.append(setb((x+X)//2,-61,(z+Z)//2,lights66[kind66]))
+    # A sparse eye-level light supplements the existing floor fixture.
+    if (a+2*b)%3==0:
+        new62.append(setb((x+X)//2,-59,(z+Z)//2,"light[level=13]"))
 # Full-height connected walls with weathered cap, base trim and no overhead
 # arches. Merge nearby cells into the existing environmental chambers.
 for c,n in sorted(all62-open62):
@@ -2231,7 +2252,7 @@ for i,(a,b) in enumerate(chosen62):
     '[{Slot:0b,id:"minecraft:shield",count:1},{Slot:1b,id:"minecraft:torch",count:6}]',
     '[{Slot:0b,id:"minecraft:baked_potato",count:5},{Slot:1b,id:"minecraft:arrow",count:6}]'
     ][i%5]+"}"),setb(x+1,-58,z+2,"soul_lantern" if kind in ("bone","sculk") else "lantern")]
-    accent={"ice":"snow_block","temple":"chiseled_sandstone","chasm":"tuff_bricks","lava":"magma_block","bone":"bone_block","sculk":"sculk","camp":"moss_block"}[kind]
+    accent={"ice":"snow_block","temple":"chiseled_sandstone","chasm":"tuff_bricks","lava":"magma_block","bone":"bone_block","sculk":"sculk","camp":"moss_block","grove":"moss_block","crystal":"amethyst_block","crimson":"crimson_nylium","catacomb":"chiseled_sandstone","marsh":"packed_mud","foundry":"waxed_oxidized_cut_copper"}[kind]
     loot62.append(setb(x+1,-61,z+3,accent))
 # Append loot batches after the final existing ring batch.
 idx62=0
@@ -3577,11 +3598,11 @@ public final class MimicRenderer extends LivingEntityRenderer<Zombie,AvatarRende
 # v2.6.6 phase A: collision-box flight ceiling, ranged casting, mimic infection.
 p=java/"Hunter.java";j=p.read_text()
 # Enforce ceiling before movement as well as after vanilla physics, including idle.
-# The shortest ordinary maze walls terminate at Y=-33; stay below that plane.
+# Actual core and perimeter walls occupy Y=-60 through -49; keep the box below their top plane at -48.
 anchor66="  super.tick();"
 assert anchor66 in j
 j=j.replace(anchor66,'''  boolean ceiling66=getType()==Glade.ANGEL.get() || getType()==Glade.DREAD_SOVEREIGN.get();
-  double roof66=-34.0;
+  double roof66=-48.0;
   if (level() instanceof ServerLevel && ceiling66) {
    double excess=getBoundingBox().maxY-roof66;
    if(excess>0){setPos(getX(),getY()-excess,getZ());setDeltaMovement(0,0,0);}
