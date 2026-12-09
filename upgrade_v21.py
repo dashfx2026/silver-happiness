@@ -3712,6 +3712,74 @@ assert 'register("abyssal_maw",1.65f,2.0f)' in j
 j=j.replace('register("frost_revenant",1.25f,1.65f)','register("frost_revenant",1.05f,2.1f)').replace('register("abyssal_maw",1.65f,2.0f)','register("abyssal_maw",1.75f,1.25f)')
 p.write_text(j)
 
+# v2.6.6 phase C: four independently shaped land hunters.
+def palette66(*colors):
+    return dict(zip(("skin","bone","glow","shadow","plate"),colors))
+# Griever: massive gorilla-like brute, knuckle-heavy arms, exposed red core.
+g66=[root64,("body",[0,23,0],"root",[c64(-9,19,-5,18,17,11),c64(-12,29,-5,24,7,10,"plate"),c64(-5,20,-6,10,10,1,"shadow"),c64(-2,23,-7,4,6,1,"glow")]),("head",[0,33,-2],"body",[c64(-5,33,-7,10,8,8,"bone"),c64(-4,37,-8,3,2,1,"glow"),c64(1,37,-8,3,2,1,"glow"),c64(-4,32,-8,8,3,5,"shadow")])]
+gm66={"body":[5,0,5],"head":[4,5,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*12;n=side+"_arm"
+    g66.append((n,[x,31,0],"body",[c64(x-4,17,-4,8,15,9,"skin")]))
+    g66.append((n+"_fist",[x,18,0],n,[c64(x-5,4,-5,10,15,10,"plate"),c64(x-5,3,-6,10,5,10,"bone")]))
+    x=sign*5;k=side+"_leg"
+    g66.append((k,[x,20,0],"root",[c64(x-4,5,-4,8,16,9),c64(x-4,0,-7,8,6,12,"plate")]))
+    gm66[n]=[sign*22,0,0];gm66[n+"_fist"]=[sign*12,0,0];gm66[k]=[-sign*24,0,0]
+creature64("griever",g66,gm66,palette66((59,59,66),(142,143,151),(198,40,40),(24,24,28),(81,80,88)))
+gw66=wave66(gm66);gw66["root"]={"position":[[0,0,0],[0,.8,0],[0,0,0],[0,.8,0],[0,0,0]]}
+ga66={"body":{"rotation":[[0,0,0],[-14,0,0],[28,0,0],[0,0,0]]}}
+for side in ("left","right"):
+    ga66[side+"_arm"]={"rotation":[[0,0,0],[-105,0,0],[38,0,0],[0,0,0]]}
+animation66("griever",1.05,wave66({"body":[2,0,1],"head":[2,3,0]}),gw66,ga66,1.0)
+# Stalker: narrow insectoid biped with angular, multi-jointed limbs.
+s66=[root64,("body",[0,25,0],"root",[c64(-3,23,-2,6,12,5),c64(-5,31,-3,10,4,6,"plate"),c64(-2,25,-3,4,6,1,"shadow")]),("neck",[0,34,0],"body",[c64(-1.5,34,-1.5,3,7,3,"bone")]),("head",[0,41,0],"neck",[c64(-3,41,-4,6,6,6,"skin"),c64(-3,44,-5,2,1,1,"glow"),c64(1,44,-5,2,1,1,"glow"),c64(-1,40,-5,2,3,1,"shadow")])]
+smove66={"body":[8,0,5],"head":[8,18,9],"neck":[4,5,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*5;n=side+"_arm"
+    s66.append((n,[x,33,0],"body",[c64(x-1,20,-1,2,14,2,"bone")]))
+    s66.append((n+"_forearm",[x,20,0],n,[c64(x-1,8,-1,2,13,2,"skin"),c64(x-2,5,-2,4,4,3,"plate")]+[c64(x+u,1,-2,1,5,1,"bone") for u in (-2,0,2)]))
+    x=sign*2.5;k=side+"_leg"
+    s66.append((k,[x,24,0],"root",[c64(x-1.5,12,-1,3,13,3)]))
+    s66.append((k+"_shin",[x,12,0],k,[c64(x-1,1,0,2,12,2,"bone"),c64(x-1.5,0,-3,3,2,5,"plate")]))
+    smove66[n]=[sign*46,0,sign*8];smove66[n+"_forearm"]=[-sign*25,0,0];smove66[k]=[-sign*49,0,0];smove66[k+"_shin"]=[sign*32,0,0]
+creature64("stalker",s66,smove66,palette66((47,54,59),(122,138,147),(229,57,53),(17,25,29),(90,106,114)))
+si66={"head":{"rotation":[[0,0,0],[0,0,0],[9,28,-12],[9,28,-12],[0,0,0]]},"neck":{"rotation":[[0,0,0],[0,0,0],[6,-12,0],[0,0,0]]}}
+sa66={side+"_arm":{"rotation":[[0,0,0],[-70,0,0],[-110,0,0],[0,0,0]]} for side in ("left","right")}
+sa66["body"]={"rotation":[[0,0,0],[-8,0,0],[26,0,0],[0,0,0]]}
+animation66("stalker",.39,si66,wave66(smove66),sa66,.38)
+# Hollow: squat, armored undead knight with a shattered helm and split chest.
+h66=[root64,("body",[0,17,0],"root",[c64(-7,17,-4,14,14,9,"shadow"),c64(-8,23,-5,6,9,2,"plate"),c64(2,23,-5,6,9,2,"plate"),c64(-2,22,-5,4,9,1,"glow"),c64(-8,16,-5,16,5,11,"plate")]),("head",[0,31,0],"body",[c64(-4,31,-4,8,7,8,"bone"),c64(-5,34,-5,10,4,10,"plate"),c64(-5,31,-5,2,4,10,"plate"),c64(3,32,-5,2,3,10,"plate"),c64(-3,34,-5,6,1,1,"glow")])]
+hm66={"body":[1,0,2],"head":[1,2,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*9;n=side+"_arm"
+    h66.append((n,[x,28,0],"body",[c64(x-4,24,-5,8,7,10,"plate"),c64(x-2,12,-2,4,13,5,"bone"),c64(x-3,9,-3,6,7,7,"skin")]))
+    if sign<0:h66[-1][3].append(c64(x-5,8,-7,10,15,3,"plate"))
+    x=sign*4;k=side+"_leg"
+    h66.append((k,[x,17,0],"root",[c64(x-3,4,-3,6,14,7,"plate"),c64(x-3,0,-6,6,5,10,"skin")]))
+    hm66[n]=[sign*12,0,0];hm66[k]=[-sign*20,0,0]
+creature64("hollow",h66,hm66,palette66((78,91,98),(191,199,204),(76,175,80),(30,42,34),(62,73,80)))
+hw66=wave66(hm66)
+hw66["left_leg"]={"rotation":[[0,0,0],[20,0,0],[20,0,0],[-9,0,0],[0,0,0]]}
+hw66["right_leg"]={"rotation":[[-15,0,0],[-15,0,0],[18,0,0],[18,0,0],[-15,0,0]]}
+animation66("hollow",1.38,wave66({"head":[1,3,0]}),hw66,{"right_arm":{"rotation":[[0,0,0],[-95,0,0],[30,0,0],[0,0,0]]},"body":{"rotation":[[0,0,0],[0,-18,0],[0,22,0],[0,0,0]]}},1.1)
+# Krampus: horned goat demon, cloven hooves, fur mantle and red sack.
+k66=[root64,("body",[0,26,0],"root",[c64(-6,23,-4,12,17,9),c64(-9,33,-5,18,8,12,"shadow"),c64(-7,27,5,14,14,8,"plate")]),("head",[0,39,-1],"body",[c64(-4,39,-5,8,9,8,"skin"),c64(-3,39,-10,6,5,6,"bone"),c64(-3,45,-6,2,2,1,"glow"),c64(1,45,-6,2,2,1,"glow"),c64(-2,33,-7,4,7,4,"shadow")])]
+km66={"body":[8,0,4],"head":[8,7,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*4
+    k66.append((side+"_horn",[x,46,0],"head",[c64(x-1.5,46,-1,3,7,3,"bone"),c64(x-2.5,52,0,5,3,5,"bone"),c64(sign*7-1,51,3,2,3,6,"bone")]))
+    x=sign*8;n=side+"_arm"
+    k66.append((n,[x,35,0],"body",[c64(x-2.5,21,-3,5,15,6,"skin"),c64(x-3,14,-3,6,8,6,"shadow")]+[c64(x+u,10,-4,1,5,2,"bone") for u in (-2,0,2)]))
+    x=sign*4;k=side+"_leg"
+    k66.append((k,[x,25,0],"root",[c64(x-2,13,-3,4,13,6,"skin")]))
+    k66.append((k+"_hock",[x,14,2],k,[c64(x-1.5,5,1,3,10,4,"shadow"),c64(x-2,0,-2,4,6,6,"bone"),c64(x-.5,0,-3,1,4,1,"shadow")]))
+    km66[n]=[sign*32,0,0];km66[k]=[sign*37,0,0];km66[k+"_hock"]=[-sign*25,0,0]
+creature64("krampus",k66,km66,palette66((43,29,23),(200,178,138),(255,112,67),(28,20,18),(158,27,50)))
+kw66=wave66(km66);kw66["root"]={"position":[[0,0,0],[0,1.5,0],[0,3,0],[0,1.5,0],[0,0,0]]}
+ka66={"head":{"rotation":[[0,0,0],[-18,0,0],[25,0,0],[0,0,0]]},"body":{"rotation":[[0,0,0],[-10,0,0],[25,0,0],[0,0,0]]}}
+for side in ("left","right"):ka66[side+"_arm"]={"rotation":[[0,0,0],[-85,0,0],[35,0,0],[0,0,0]]}
+animation66("krampus",.72,wave66({"head":[6,10,0],"body":[3,0,2]}),kw66,ka66,.72)
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
