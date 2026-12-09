@@ -3568,7 +3568,7 @@ public final class MimicRenderer extends LivingEntityRenderer<Zombie,AvatarRende
   state.showHat=true;state.showJacket=true;state.showLeftPants=true;state.showRightPants=true;
   state.showLeftSleeve=true;state.showRightSleeve=true;state.showCape=false;
  }
- @Override public void submit(AvatarRenderState state,com.mojang.blaze3d.vertex.PoseStack pose,net.minecraft.client.renderer.SubmitNodeCollector collector,net.minecraft.client.renderer.state.CameraRenderState camera){
+ @Override public void submit(AvatarRenderState state,com.mojang.blaze3d.vertex.PoseStack pose,net.minecraft.client.renderer.SubmitNodeCollector collector,net.minecraft.client.renderer.state.level.CameraRenderState camera){
   model=state.skin.model().name().equals("SLIM")?slim:wide;
   super.submit(state,pose,collector,camera);
  }
