@@ -4494,6 +4494,46 @@ put("horror/aura70",[
     *[line for kind in aura70 for line in (f"team join g70_{kind[:10]} @e[type=glade:{kind},team=!g70_{kind[:10]}]",f"effect give @e[type=glade:{kind}] glowing 2 0 true")]])
 put("round/init",get("round/init").strip()+"\n"+call("horror/aura_init70"))
 put("tick",get("tick").strip()+"\nscoreboard players add #aura70 glade 1\nexecute if score #aura70 glade matches 20.. run function glade:horror/aura70\nexecute if score #aura70 glade matches 20.. run scoreboard players set #aura70 glade 0")
+# v2.7 A2: emissive masks derived from the exact material UVs.
+# The renderer layer uses the GeckoLib glowing texture convention.
+material70={"griever":gr68,"stalker":s66,"hollow":ho68,"krampus":kr68,
+ "imp":imp70,"frost_revenant":f66,"abyssal_maw":mw68parts,
+ "dread_sovereign":ds68,"lurker":l66,"angel":an68}
+for name,parts in material70.items():
+    source=assets/f"textures/entity/{name}.png"
+    raw=source.read_bytes();pos=8;payload=b""
+    while pos<len(raw):
+        length=struct.unpack(">I",raw[pos:pos+4])[0]
+        if raw[pos+4:pos+8]==b"IDAT":payload+=raw[pos+8:pos+8+length]
+        pos+=length+12
+    scan=zlib.decompress(payload)
+    assert len(scan)==512*2049 and all(scan[y*2049]==0 for y in range(512)),name
+    pixels=b"".join(scan[y*2049+1:(y+1)*2049] for y in range(512))
+    mask=bytearray(len(pixels))
+    bones=json.loads((assets/f"geckolib/models/entity/{name}.geo.json").read_text())["minecraft:geometry"][0]["bones"]
+    for bone,part in zip(bones,parts):
+        assert bone["name"]==part[0],name
+        for cube,(_,size,material) in zip(bone["cubes"],part[3]):
+            if material!="glow":continue
+            u,v=cube["uv"];w,h,d=map(math.ceil,size)
+            for y in range(v,v+h+d):
+                for x in range(u,u+2*(w+d)):
+                    q=(y*512+x)*4
+                    mask[q:q+4]=pixels[q:q+4]
+    assert any(mask[3::4]),name
+    scan=b"".join(b"\0"+bytes(mask[y*2048:(y+1)*2048]) for y in range(512))
+    source.with_name(name+"_glowmask.png").write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",512,512,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(scan))+chunk(b"IEND",b""))
+# Register a GeckoLib AutoGlowingGeoLayer on each native hunter renderer.
+# Keep the profile-based mimic renderer intact; it is intentionally disguised.
+p=java/"Client.java";j=p.read_text()
+j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer<>(renderer));return renderer;}',j)
+assert n70==10,n70
+p.write_text(j)
+# Prefer local emissive materials rather than through-wall outlines for
+# roaming hunters. Keep the original Fallen Angel special encounter outline.
+put("horror/aura70",[
+    "execute if score #g63_active glade matches 1 run return 0",
+    *[f"effect clear @e[type=glade:{kind}] glowing" for kind in aura70 if kind!="angel"]])
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
