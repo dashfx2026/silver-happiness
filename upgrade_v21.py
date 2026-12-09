@@ -4526,7 +4526,7 @@ for name,parts in material70.items():
 # Register a GeckoLib AutoGlowingGeoLayer on each native hunter renderer.
 # Keep the profile-based mimic renderer intact; it is intentionally disguised.
 p=java/"Client.java";j=p.read_text()
-j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new software.bernie.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer<>(renderer));return renderer;}',j)
+j,n70=re.subn(r'c->new GeoEntityRenderer<>\(c,(Glade\.[A-Z_]+\.get\(\))\)',r'c->{var renderer=new GeoEntityRenderer<>(c,\1);renderer.addRenderLayer(new com.geckolib.renderer.layer.builtin.AutoGlowingGeoLayer<>(renderer));return renderer;}',j)
 assert n70==10,n70
 p.write_text(j)
 # Prefer local emissive materials rather than through-wall outlines for
@@ -4721,6 +4721,56 @@ for i,((cx,cz),cmds) in enumerate(arch70):
     put(f"end70/arch_build_{i}",[*["execute in minecraft:the_end run "+c for c in cmds],f"execute in minecraft:the_end run forceload remove {x} {z}",call(f"end70/arch_load_{i+1}") if i+1<len(arch70) else call("end70/ready")])
 put("end70/ready",["scoreboard players set #endbuild70 glade 0","scoreboard players set #endready70 glade 1","tellraw @a "+msg("Winter sanctuary and palace are ready.","green")])
 assert len(arch70)>20
+# v2.7 C1: dimension-aware extraction and ceremony.
+# Only a fully constructed sanctuary is eligible for teleportation.
+# Retain the original overworld ending as a fallback during development.
+arrival70=f"{endx70} 82 {endz70+5}"
+stage70=f"{endx70} 82 {endz70+35}"
+put("end70/arrive",[
+    "execute in minecraft:the_end run tp @s "+arrival70+" 180 0",
+    "effect give @s resistance infinite 4 true",
+    "effect give @s saturation infinite 0 true",
+    "effect give @s slow_falling 10 0 true",
+    "title @s subtitle "+msg("Explore while your fellow survivors escape.","aqua"),
+    "title @s title "+msg("WINTER SANCTUARY","gold")])
+put("finale/finish",get("finale/finish").strip()+"\nexecute if score #endready70 glade matches 1 run function glade:end70/arrive")
+# Ceremony starts only after the existing online roster quorum completes.
+# Preserve scores frozen at each individual player's extraction.
+lines70=get("finale/start").splitlines()
+for i,l in enumerate(lines70):
+    if l.startswith("tp @a[tag=g63_roster]"):
+        lines70[i]="execute unless score #endready70 glade matches 1 run "+l
+        lines70.insert(i+1,"execute if score #endready70 glade matches 1 in minecraft:the_end run tp @a[tag=g63_roster] "+stage70+" 180 0")
+        break
+put("finale/start",lines70)
+# Explicit dimension on return is required; bare tp would remain in the End.
+lines70=get("finale/return").splitlines()
+for i,l in enumerate(lines70):
+    if l.startswith("tp @a[tag=g63_roster]"):
+        lines70[i]="execute in minecraft:overworld run "+l
+        break
+lines70.insert(1,"effect clear @a[tag=g63_roster] saturation")
+put("finale/return",lines70)
+# Send celebration particles to the actual ceremony location.
+ft70=get("finale/tick").splitlines();new70=[]
+for l in ft70:
+    if "run particle minecraft:firework" in l:
+        pre,particle=l.split(" run particle ",1)
+        new70.append(pre+" unless score #endready70 glade matches 1 run particle "+particle)
+        new70.append(pre+f" if score #endready70 glade matches 1 in minecraft:the_end run particle minecraft:firework {endx70} 95 {endz70+18} 8 5 8 .15 80 force @a[tag=g63_roster]")
+    else:new70.append(l)
+put("finale/tick",new70)
+# Keep escaped players away from void and hostile vanilla End encounters.
+put("end70/protect",[
+    "execute unless score #endready70 glade matches 1 run return 0",
+    "execute in minecraft:the_end as @a[tag=g63_roster,tag=g63_done,x=4000,y=0,z=4000,dx=192,dy=65,dz=192] run tp @s "+arrival70,
+    "execute in minecraft:the_end positioned "+arrival70+" run kill @e[type=minecraft:enderman,distance=..115]",
+    "execute in minecraft:the_end positioned "+arrival70+" run kill @e[type=minecraft:shulker,distance=..115]",
+    "execute in minecraft:the_end positioned "+arrival70+" run particle minecraft:snowflake ~ ~12 ~ 28 9 28 .01 35 normal @a[distance=..100]"])
+put("tick",get("tick").strip()+"\nexecute if entity @a[tag=g63_done] if score #aura70 glade matches 0 run function glade:end70/protect")
+# Start background End construction after overworld generation, but do not
+# block the stable extraction fallback if it is unfinished.
+put("build/ring_finish",get("build/ring_finish").strip()+"\nexecute unless score #endready70 glade matches 1 run function glade:end70/prepare")
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
