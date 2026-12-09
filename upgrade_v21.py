@@ -4648,7 +4648,7 @@ for x in (-15,15):
         eb70(x,83,z,"flower_pot")
 for x in (-10,10):
     for z in (-34,-22):
-        ef70(x,z,x,z,98,100,"chain")
+        ef70(x,z,x,z,98,100,"iron_chain")
         eb70(x,97,z,"lantern")
 # Ten furnished cottages, individually varied roof and trim colors.
 for side in (-1,1):
@@ -4926,6 +4926,22 @@ put("finale/tick",ft70)
 put("finale/return",get("finale/return").strip()+"\nexecute if score #endready70 glade matches 1 run function glade:end70/restore")
 # Block new rounds until restoration completes, if the end was constructed.
 # Do not modify the original registration / host-only bell requirements.
+# v2.7 integration: guard the host against starting during reconstruction.
+put("winter/arm",[
+    "execute if score #endbuild70 glade matches 1 run tellraw @s "+msg("The winter sanctuary is being prepared. Arm the bell once it is ready.","yellow"),
+    "execute if score #endbuild70 glade matches 1 run return 0",
+    *get("winter/arm").splitlines()])
+# Preserve the original fallback when End generation has not started.
+# Release all affected impact chunks after reconstruction, including chunks
+# that were explicitly loaded for the attack.
+put("end70/ready",get("end70/ready").strip()+"\nexecute in minecraft:the_end run forceload remove 4080 4176 4111 4191")
+# Maintain visible, proximity-limited glow accents pending the client layer.
+# Particles do not render a persistent silhouette through maze walls.
+glowpoints70={"griever":(1.9,"1.0,0.15,0.08"),"stalker":(.8,"1.0,0.18,0.12"),"hollow":(1.9,"0.3,1.0,0.35"),"krampus":(2.1,"1.0,0.4,0.1"),"imp":(1.2,"1.0,0.42,0.12"),"frost_revenant":(1.65,"0.2,0.85,1.0"),"abyssal_maw":(.75,"0.0,0.85,0.65"),"dread_sovereign":(2.1,"0.1,0.9,1.0"),"lurker":(.6,"0.0,0.8,1.0"),"angel":(1.7,"1.0,0.1,0.25"),"mimic":(1.55,"0.8,0.1,0.1")}
+put("horror/localglow70",[
+    "execute if score #g63_active glade matches 1 run return 0",
+    *[f"execute as @e[type=glade:{n}] at @s if entity @a[distance=..24] run particle minecraft:dust{{color:[{color}],scale:0.45}} ~ ~{y} ~ .17 .12 .17 0 3 normal @a[distance=..24]" for n,(y,color) in glowpoints70.items()]])
+put("tick",get("tick").strip()+"\nexecute if score #aura70 glade matches 0 run function glade:horror/localglow70")
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
