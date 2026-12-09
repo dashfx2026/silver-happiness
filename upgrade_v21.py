@@ -4186,6 +4186,50 @@ for name in ("angel","dread_sovereign","abyssal_maw"):
     assert sum("rotation" in c for b in geo for c in b["cubes"])>=8,name
     assert all(set(a["bones"])<={b["name"] for b in geo} for a in anim.values()),name
 
+# v2.6.8 phase D1: round-local torch allocation and finite supply economy.
+# Reserve colors by scoreboard identity, not current online player count.
+# The native colored block/item layer is added in the subsequent phase.
+torchcolors68=[
+ ("Red","#FF3333"),("Blue","#3388FF"),("Green","#33DD55"),("Purple","#AA55FF"),
+ ("Orange","#FF8800"),("Cyan","#33DDDD"),("Pink","#FF66BB"),("Yellow","#FFDD33"),
+ ("White","#EEEEEE"),("Lime","#AAEE22"),("Magenta","#DD33DD"),("Teal","#008877")]
+put("torch/init",[
+    "scoreboard objectives add g68_color dummy",
+    "scoreboard objectives add g68_torchround dummy",
+    "scoreboard objectives add g68_placed dummy",
+    "scoreboard players add #torch_epoch68 glade 1",
+    "scoreboard players set #torch_next68 glade 0",
+    "scoreboard players reset * g68_color",
+    "scoreboard players reset * g68_placed",
+    "execute as @a[tag=glade_runner] run function glade:torch/assign"])
+# Epoch is separate from color so repeated enrollment cannot give a second stack.
+put("torch/assign",[
+    "execute unless score #state glade matches 1 run return 0",
+    "execute if score @s g68_torchround = #torch_epoch68 glade run return 0",
+    "execute if score #torch_next68 glade matches 12.. run return run tellraw @s "+msg("All twelve torch colors are already assigned.","red"),
+    "scoreboard players operation @s g68_torchround = #torch_epoch68 glade",
+    "scoreboard players add #torch_next68 glade 1",
+    "scoreboard players operation @s g68_color = #torch_next68 glade",
+    "scoreboard players set @s g68_placed 0",
+    # Remove previous round's unused supplies once, not on respawn.
+    "clear @s minecraft:torch",
+    "give @s minecraft:torch 32",
+    *[f"execute if score @s g68_color matches {i} run tellraw @s "+json.dumps([{"text":"Your trail color: ","color":"gray"},{"text":name,"color":color},{"text":" — 32 starting torches.","color":"white"}]) for i,(name,color) in enumerate(torchcolors68,1)]])
+put("round/init",get("round/init").strip()+"\n"+call("torch/init"))
+put("torch/tick",[
+    "execute unless score #state glade matches 1 run return 0",
+    "execute if score #g63_active glade matches 1 run return 0",
+    "execute as @a[tag=glade_runner,gamemode=!spectator] unless score @s g68_torchround = #torch_epoch68 glade if score #torch_next68 glade matches ..11 run function glade:torch/assign"])
+put("tick",get("tick").strip()+"\n"+call("torch/tick"))
+# Each supply cache has a 70% chance of rolling a torch reward. Conditional
+# amounts follow the agreed 30/40/20/10 distribution, not independent rolls.
+loot68=lootroot65/"chests/winter_supply.json"
+data68=json.loads(loot68.read_text())
+entries68=[{"type":"minecraft:item","name":"minecraft:torch","weight":weight,"functions":[{"function":"minecraft:set_count","count":amount}]} for amount,weight in ((4,30),(8,40),(12,20),(16,10))]
+data68["pools"].append({"rolls":1,"conditions":[{"condition":"minecraft:random_chance","chance":.7}],"entries":entries68})
+loot68.write_text(json.dumps(data68))
+assert len(torchcolors68)==len({color for _,color in torchcolors68})==12
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
