@@ -3780,6 +3780,100 @@ ka66={"head":{"rotation":[[0,0,0],[-18,0,0],[25,0,0],[0,0,0]]},"body":{"rotation
 for side in ("left","right"):ka66[side+"_arm"]={"rotation":[[0,0,0],[-85,0,0],[35,0,0],[0,0,0]]}
 animation66("krampus",.72,wave66({"head":[6,10,0],"body":[3,0,2]}),kw66,ka66,.72)
 
+# v2.6.6 phase D: remaining four bespoke creature rigs.
+# Angel: torn robes, fractured halo, hinged skeletal wings.
+a66=[root64,("body",[0,22,0],"root",[c64(-4,21,-3,8,12,6,"skin"),c64(-5,28,-4,10,4,8,"plate"),c64(-2,23,-4,4,8,1,"glow")]),("head",[0,33,0],"body",[c64(-3,33,-3,6,7,6,"bone"),c64(-2,36,-4,4,1,1,"glow")]),("halo",[0,43,0],"head",[c64(-7,43,-1,5,1,2,"plate"),c64(2,43,-1,5,1,2,"plate"),c64(-7,41,0,1,3,5,"plate"),c64(6,41,0,1,3,5,"plate")])]
+am66={"body":[3,0,3],"head":[2,4,0],"halo":[0,8,4]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*5;n=side+"_wing"
+    a66.append((n,[x,29,3],"body",[c64(x if sign>0 else x-12,27,3,12,4,3,"bone"),c64(x if sign>0 else x-13,18,4,13,10,2,"shadow")]))
+    x2=sign*17
+    a66.append((n+"_outer",[x2,29,4],n,[c64(x2 if sign>0 else x2-11,25,4,11,4,2,"bone")]+[c64(x2+sign*i*2-(2 if sign<0 else 0),12+i*2,5,2,13-i,2,"skin" if i%2 else "shadow") for i in range(5)]))
+    a66.append((side+"_arm",[sign*5,30,0],"body",[c64(sign*6-1.5,15,-2,3,15,4,"bone"),c64(sign*6-2,12,-3,4,4,4,"skin")]))
+    a66.append((side+"_robe",[sign*2,22,0],"body",[c64(sign*3-3,6,-3,6,17,6,"shadow"),c64(sign*3-2,2,-1,4,6,3,"skin")]))
+    am66[n]=[0,sign*25,sign*14];am66[n+"_outer"]=[0,sign*20,sign*12];am66[side+"_robe"]=[8,0,sign*6];am66[side+"_arm"]=[5,0,sign*4]
+creature64("angel",a66,am66,palette66((94,11,21),(176,141,87),(255,61,110),(42,15,20),(118,83,52)))
+ai66=wave66(am66,.35);ai66["root"]={"position":[[0,0,0],[0,1.4,0],[0,0,0],[0,-1.4,0],[0,0,0]]}
+aw66=wave66(am66);aw66["body"]={"rotation":[[12,0,0],[17,0,0],[12,0,0],[7,0,0],[12,0,0]]}
+aa66={"body":{"rotation":[[0,0,0],[-15,0,0],[35,0,0],[0,0,0]]}}
+for side,sign in [("left",1),("right",-1)]:
+    aa66[side+"_wing"]={"rotation":[[0,0,0],[0,sign*10,sign*35],[0,-sign*40,-sign*20],[0,0,0]]}
+    aa66[side+"_arm"]={"rotation":[[0,0,0],[-60,0,0],[-110,0,0],[0,0,0]]}
+animation66("angel",1.3,ai66,aw66,aa66,.8)
+# Lurker: elongated eel-like swimmer with gills, fins, segmented tail.
+l66=[root64,("body",[0,11,0],"root",[c64(-4,7,-8,8,8,18),c64(-3,6,-8,6,2,17,"bone"),c64(-1,15,-7,2,5,14,"plate")]),("head",[0,11,-8],"body",[c64(-5,8,-17,10,8,10,"skin"),c64(-4,12,-19,8,4,4,"plate"),c64(-5,13,-18,1,2,3,"glow"),c64(4,13,-18,1,2,3,"glow")]),("jaw",[0,9,-10],"head",[c64(-4,5,-20,8,3,11,"shadow")]+[c64(x,8,z,1,2,1,"bone") for x in (-3,2) for z in range(-19,-10,3)])]
+lm66={"body":[0,8,4],"head":[0,-9,0],"jaw":[5,0,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*4;n=side+"_fin"
+    l66.append((n,[x,10,-2],"body",[c64(x if sign>0 else x-8,9,-4,8,1,7,"plate"),c64(x+sign*6-(3 if sign<0 else 0),9,0,3,1,5,"glow")]))
+    lm66[n]=[0,0,sign*25]
+    for z in (-6,-3,0):l66[1][3].append(c64(x-(1 if sign<0 else 0),9,z,1,4,1,"glow"))
+parent="body";z=9
+for i,(w,h,d) in enumerate([(7,7,9),(5,5,9),(3,3,8),(2,2,6)]):
+    n="tail_"+str(i);l66.append((n,[0,11,z],parent,[c64(-w/2,11-h/2,z,w,h,d,"skin"),c64(-1,11+h/2,z,2,3,d,"plate")]))
+    lm66[n]=[0,12+i*7,0];parent=n;z+=d
+l66.append(("fluke",[0,11,z],parent,[c64(-1,3,z,2,16,7,"plate"),c64(-1,1,z+5,2,5,4,"glow"),c64(-1,16,z+5,2,5,4,"glow")]))
+lm66["fluke"]=[0,35,0]
+creature64("lurker",l66,lm66,palette66((31,77,90),(143,186,196),(0,188,212),(13,31,36),(24,112,128)))
+lw66=wave66(lm66)
+for i in range(4):
+    n="tail_"+str(i)
+    lw66[n]={"rotation":track66(.8,[[0,0,0],[0,10,0]])} if False else {"rotation":[[0,round(math.sin((k/4-i*.16)*2*math.pi)*(12+i*7),2),0] for k in range(5)]}
+la66={"jaw":{"rotation":[[0,0,0],[40,0,0],[0,0,0],[0,0,0]]},"head":{"rotation":[[0,0,0],[-8,0,0],[10,0,0],[0,0,0]]},"body":{"rotation":[[0,0,0],[-5,0,0],[8,0,0],[0,0,0]]}}
+animation66("lurker",.8,wave66(lm66,.35),lw66,la66,.55)
+# Imp: tiny hunched goblin demon with bat ears, barbed tail and wings.
+i66=[root64,("body",[0,9,0],"root",[c64(-3,8,-3,6,7,6,"skin"),c64(-2,9,-4,4,4,1,"plate")]),("head",[0,15,-1],"body",[c64(-5,15,-6,10,8,8,"skin"),c64(-4,19,-7,3,2,1,"glow"),c64(1,19,-7,3,2,1,"glow"),c64(-3,15,-7,6,2,2,"shadow")]),("tail",[0,9,3],"body",[c64(-1,8,3,2,2,7,"skin")]),("tail_tip",[0,9,10],"tail",[c64(-1,8,10,2,2,6,"skin"),c64(-3,7,15,6,4,2,"plate")])]
+im66={"body":[8,0,6],"head":[6,10,0],"tail":[12,25,0],"tail_tip":[8,30,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*5
+    i66.append((side+"_ear",[x,21,-2],"head",[c64(x if sign>0 else x-5,19,-3,5,3,2,"plate"),c64(sign*8-1,22,-2,2,3,2,"skin")]))
+    i66.append((side+"_horn",[sign*3,23,0],"head",[c64(sign*3-1,23,-1,2,4,2,"bone"),c64(sign*3-1,26,0,2,2,3,"bone")]))
+    i66.append((side+"_arm",[sign*4,14,0],"body",[c64(sign*4-1.5,5,-2,3,10,3,"skin"),c64(sign*4-2,3,-3,4,3,4,"bone")]))
+    i66.append((side+"_leg",[sign*2,9,0],"root",[c64(sign*2-1.5,2,-1,3,7,3,"skin"),c64(sign*2-2,0,-4,4,3,6,"shadow")]))
+    i66.append((side+"_wing",[sign*3,13,3],"body",[c64(sign*3-(7 if sign<0 else 0),9,3,7,6,1,"shadow"),c64(sign*7-1,15,3,2,3,1,"bone")]))
+    im66[side+"_wing"]=[0,sign*40,sign*20];im66[side+"_arm"]=[sign*35,0,0];im66[side+"_leg"]=[-sign*45,0,0];im66[side+"_ear"]=[0,0,sign*12]
+creature64("imp",i66,im66,palette66((183,28,28),(93,64,55),(255,112,67),(42,18,21),(120,33,25)))
+iw66=wave66(im66);iw66["root"]={"position":[[0,0,0],[0,2,0],[0,0,0],[0,2,0],[0,0,0]]}
+ia66={"body":{"rotation":[[0,0,0],[-20,0,0],[35,0,0],[0,0,0]]},"root":{"position":[[0,0,0],[0,2,0],[0,4,-1],[0,0,0]]}}
+for side in ("left","right"):ia66[side+"_arm"]={"rotation":[[0,0,0],[-90,0,0],[45,0,0],[0,0,0]]}
+animation66("imp",.32,wave66(im66,.25),iw66,ia66,.45)
+# Sovereign: three crowned skulls, a floating central relic and four ritual arms.
+d66=[root64,("body",[0,22,0],"root",[c64(-5,17,-4,10,12,8,"shadow"),c64(-7,25,-5,14,5,10,"plate"),c64(-3,19,-5,6,6,2,"glow"),c64(-1,10,-1,2,7,2,"bone")]),("relic",[0,15,0],"body",[c64(-2,10,-2,4,5,4,"glow"),c64(-3,9,-3,6,1,6,"bone")])]
+dm66={"body":[2,0,3],"relic":[0,35,0]}
+for i,x in enumerate((-9,0,9)):
+    n="head_"+str(i);y=31+(4 if i==1 else 0)
+    d66.append((n,[x,y,0],"body",[c64(x-3,y,-3,6,7,6,"bone"),c64(x-2,y+4,-4,1,2,1,"glow"),c64(x+1,y+4,-4,1,2,1,"glow"),c64(x-3,y+7,-3,6,2,6,"plate"),c64(x-3,y+9,-3,1,3,1,"plate"),c64(x+2,y+9,-3,1,3,1,"plate"),c64(x-1,y+9,-3,2,4,1,"plate")]))
+    dm66[n]=[3,(-1)**i*12,0]
+for side,sign in [("left",1),("right",-1)]:
+    for i in range(2):
+        x=sign*(7+i*3);y=26-i*8;n=side+"_arm_"+str(i)
+        d66.append((n,[sign*6,y,0],"body",[c64(min(x,sign*6)-1,y-2,-1,abs(x-sign*6)+3,3,3,"bone"),c64(x-1,y-8,-1,2,7,2,"bone")]))
+        d66.append((n+"_hand",[x,y-7,0],n,[c64(x-2,y-11,-2,4,4,4,"plate"),c64(x-1,y-12,-3,2,2,2,"glow")]))
+        dm66[n]=[10,0,sign*(18+i*12)];dm66[n+"_hand"]=[20,0,0]
+for i in range(3):
+    d66.append(("fragment_"+str(i),[0,9-i*3,0],"body",[c64(-2+i*.5,7-i*3,-2,4-i,2,4-i,"bone")]))
+    dm66["fragment_"+str(i)]=[4,18+i*10,0]
+creature64("dread_sovereign",d66,dm66,palette66((44,49,58),(154,167,179),(0,229,255),(17,22,27),(65,51,96)))
+di66=wave66(dm66,.5);di66["root"]={"position":[[0,0,0],[0,1,0],[0,0,0],[0,-1,0],[0,0,0]]}
+dw66=wave66(dm66,.8);dw66["body"]={"rotation":[[0,0,0],[4,0,0],[0,0,0],[-4,0,0],[0,0,0]]}
+da66={"relic":{"rotation":[[0,0,0],[0,90,0],[0,180,0],[0,270,0],[0,360,0]]}}
+for side,sign in [("left",1),("right",-1)]:
+    for i in range(2):
+        n=side+"_arm_"+str(i)
+        da66[n]={"rotation":[[0,0,0],[-45,0,sign*35],[-90,0,sign*20],[-90,0,0],[0,0,0]]}
+        da66[n+"_hand"]={"rotation":[[0,0,0],[30,0,0],[-40,0,0],[0,0,0],[0,0,0]]}
+animation66("dread_sovereign",1.8,di66,dw66,da66,.9)
+# Validate all new rigs have unique geometry, textures and animation timing.
+names66=("griever","stalker","hollow","krampus","angel","lurker","imp","frost_revenant","dread_sovereign","abyssal_maw")
+for name in names66:
+    geom=json.loads((assets/f"geckolib/models/entity/{name}.geo.json").read_text())["minecraft:geometry"][0]["bones"]
+    bones={b["name"] for b in geom}
+    assert len(bones)==len(geom) and all(b.get("parent") in bones or not b.get("parent") for b in geom),name
+    anim=json.loads((assets/f"geckolib/animations/entity/{name}.animation.json").read_text())["animations"]
+    assert set(anim)=={"idle","walk","attack"},name
+    assert all(set(a["bones"])<=bones for a in anim.values()),name
+assert len({(assets/f"textures/entity/{n}.png").read_bytes() for n in names66})==10
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
