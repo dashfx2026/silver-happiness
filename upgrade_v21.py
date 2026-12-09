@@ -3393,6 +3393,72 @@ put("finale/return",get("finale/return").replace(msg("Try Again?","red"),ceremon
 # Keep the literal mixed-case phrase for existing smoke test and chat readability.
 put("finale/return",get("finale/return").replace("tag @a remove g63_roster","tellraw @a[tag=g63_roster] "+msg("Try Again?","red")+"\ntag @a remove g63_roster"))
 
+# v2.6.5 phase D: native player-death mimic event.
+# Use an ordinary zombie for the first integration pass, with an owner marker
+# and a synchronized head profile. Full player-skin body rendering is separate.
+p=java/"Glade.java";j=p.read_text()
+anchor65="bus.addListener(this::attributes);"
+assert j.count(anchor65)==1
+j=j.replace(anchor65,anchor65+" net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(Mimics::onDeath);")
+p.write_text(j)
+(java/"Mimics.java").write_text('''package glade;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+public final class Mimics {
+ private Mimics(){}
+ public static void onDeath(LivingDeathEvent event){
+  if (!(event.getEntity() instanceof ServerPlayer victim)) return;
+  if (!(victim.level() instanceof ServerLevel level)) return;
+  if (!victim.entityTags().contains("glade_runner") || victim.entityTags().contains("g63_done")) return;
+  if (!(event.getSource().getEntity() instanceof Hunter killer)) return;
+  if (!killer.entityTags().contains("glade_mob")) return;
+  double x=victim.getX(),y=victim.getY(),z=victim.getZ();
+  if (x>=77 && x<=133 && z>=77 && z<=133) return;
+  if (x>=350 && x<=393 && z>=94 && z<=116) return;
+  String owner="g65_mimic_"+victim.getUUID().toString().replace("-","");
+  String name=victim.getGameProfile().name();
+  if (!name.matches("[A-Za-z0-9_]{1,16}")) return;
+  String pos=x+" "+y+" "+z;
+  var server=level.getServer();
+  var source=server.createCommandSourceStack().withLevel(level).withSuppressedOutput();
+  // A per-owner capped scoreboard is reset on round start. The native
+  // command uses the validated game profile name only, never arbitrary text.
+  server.getCommands().performPrefixedCommand(source,"scoreboard players add "+owner+" glade 0");
+  String command="execute if score #state glade matches 1 if score "+owner+" glade matches ..1 positioned "+pos+" run function glade:mimic/spawn with storage glade:mimic data";
+  // The storage object is populated and consumed synchronously on the server.
+  server.getCommands().performPrefixedCommand(source,"data modify storage glade:mimic data set value {owner:\\""+owner+"\\",name:\\""+name+"\\"}");
+  server.getCommands().performPrefixedCommand(source,command);
+ }
+}
+''')
+# Macro values are restricted to UUID-derived and validated Minecraft names.
+put("mimic/spawn",[
+    "$summon minecraft:zombie ~ ~ ~ {Tags:[\"glade_mob\",\"g65_mimic\",\"$(owner)\",\"g65_new_mimic\"],PersistenceRequired:1b,CanPickUpLoot:0b,CustomNameVisible:0b,IsBaby:0b}",
+    "attribute @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] minecraft:max_health base set 10",
+    "attribute @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] minecraft:armor base set 0",
+    "data modify entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] Health set value 10.0f",
+    '$item replace entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] armor.head with minecraft:player_head[minecraft:profile={name:"$(name)"}]',
+    "item replace entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] armor.chest with air",
+    "item replace entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] armor.legs with air",
+    "item replace entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] armor.feet with air",
+    "item replace entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] weapon.mainhand with air",
+    "item replace entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] weapon.offhand with air",
+    "data merge entity @e[type=zombie,tag=g65_new_mimic,limit=1,sort=nearest] {DropChances:{head:0.0f}}",
+    "tag @e[tag=g65_new_mimic] remove g65_new_mimic",
+    "$scoreboard players add $(owner) glade 1"
+])
+# The cap counts spawned mimics per player per round, not just currently alive.
+# A conservative global cap is independent of the per-player cap.
+put("mimic/spawn",["execute store result score #mimic_count65 glade if entity @e[tag=g65_mimic]","execute if score #mimic_count65 glade matches 20.. run return 0",*get("mimic/spawn").splitlines()])
+# Use a dedicated objective for round-local per-owner counters.
+p=java/"Mimics.java";j=p.read_text().replace('"+owner+" glade 0"','"+owner+" g65_mimics 0"').replace('"+owner+" glade matches ..1','"+owner+" g65_mimics matches ..1')
+p.write_text(j)
+put("mimic/spawn",get("mimic/spawn").replace("$(owner) glade 1","$(owner) g65_mimics 1"))
+put("round/init",get("round/init").strip()+"\nscoreboard objectives add g65_mimics dummy\nscoreboard players reset * g65_mimics\nkill @e[tag=g65_mimic]")
+for n in ["stop","round/dawn","round/win","finale/start"]:
+    put(n,get(n).strip()+"\nkill @e[tag=g65_mimic]")
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
