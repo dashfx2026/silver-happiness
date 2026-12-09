@@ -4351,6 +4351,63 @@ put("torch/permissions",perm68)
 # retried on subsequent ticks instead of silently vanishing.
 j=j.replace("var desired=trailItems68()[color-1];var inv=player.getInventory();","var desired=trailItems68()[color-1];var inv=player.getInventory(); var pending=heldTrail68.remove(player.getUUID()); if(pending!=null)for(var stack:pending){inv.add(stack);if(!stack.isEmpty())heldTrail68.computeIfAbsent(player.getUUID(),id->new java.util.ArrayList<>()).add(stack);}")
 p.write_text(j)
+# D5: placement statistic, trail cleanup and colored particles.
+# In 26.1 item modifiers are registry-dispatched by type.
+for f in modifier68.glob("*_torch.json"):
+    d=json.loads(f.read_text());d["type"]=d.pop("function");json68(f,d)
+# Count successful block placements rather than right clicks or inventory uses.
+p=java/"Glade.java";j=p.read_text()
+anchor68=" private static net.minecraft.world.item.Item[] trailItems68()"
+assert anchor68 in j
+native68=''' private static final java.util.Map<net.minecraft.core.BlockPos,Integer> trailPositions68=new java.util.HashMap<>();
+ private static void placedTrail68(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event){
+  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!player.entityTags().contains("glade_runner"))return;
+  var level=(net.minecraft.server.level.ServerLevel)player.level();
+  var id=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(event.getPlacedBlock().getBlock());
+  if(!id.getNamespace().equals("glade")||!id.getPath().endsWith("_torch"))return;
+  var server=level.getServer();var source=server.createCommandSourceStack().withLevel(level).withSuppressedOutput();
+  server.getCommands().performPrefixedCommand(source,"scoreboard players add "+player.getScoreboardName()+" g68_placed 1");
+  trailPositions68.put(event.getPos().immutable(),0);
+ }
+'''
+j=j.replace(anchor68,native68+anchor68)
+j=j.replace("NeoForge.EVENT_BUS.addListener(Glade::convertTrail68);","NeoForge.EVENT_BUS.addListener(Glade::convertTrail68); net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(Glade::placedTrail68);")
+p.write_text(j)
+# Track locations using persistent marker entities rather than scanning the maze.
+# Marker lives in the same chunk as its torch and is cleaned when that chunk loads.
+j=p.read_text()
+j=j.replace("trailPositions68.put(event.getPos().immutable(),0);",'''var pos=event.getPos();
+  server.getCommands().performPrefixedCommand(source,"execute positioned "+pos.getX()+" "+pos.getY()+" "+pos.getZ()+" unless entity @e[type=minecraft:marker,tag=g68_trail,distance=..0.2] run summon minecraft:marker ~ ~ ~ {Tags:[\\"g68_trail\\"]}");
+  server.getCommands().performPrefixedCommand(source,"execute positioned "+pos.getX()+" "+pos.getY()+" "+pos.getZ()+" run scoreboard players operation @e[type=minecraft:marker,tag=g68_trail,distance=..0.2,limit=1] g68_torchround = #torch_epoch68 glade");''')
+j=j.replace(" private static final java.util.Map<net.minecraft.core.BlockPos,Integer> trailPositions68=new java.util.HashMap<>();\n","")
+p.write_text(j)
+tag68=Path("src/main/resources/data/glade/tags/block/trail_torches.json")
+json68(tag68,{"values":["glade:"+prefix+name.lower()+"_torch" for name,_ in torchcolors68 for prefix in ("","wall_")]})
+put("torch/cleanup_marker",[
+    "execute if block ~ ~ ~ #glade:trail_torches run setblock ~ ~ ~ minecraft:air",
+    "kill @s"])
+put("torch/marker_tick",[
+    "execute unless score @s g68_torchround = #torch_epoch68 glade run return run function glade:torch/cleanup_marker",
+    "execute unless block ~ ~ ~ #glade:trail_torches run return run kill @s",
+    *[f"execute if block ~ ~ ~ glade:{prefix}{name.lower()}_torch run particle minecraft:dust{{color:[{','.join(str(round(int(color[i:i+2],16)/255,3)) for i in (1,3,5))}],scale:0.55}} ~0.5 ~{0.7 if not prefix else 0.8} ~0.5 0.02 0.03 0.02 0 1 normal @a[distance=..24]" for name,color in torchcolors68 for prefix in ("","wall_")]])
+put("tick",get("tick").strip()+"\nexecute as @e[type=minecraft:marker,tag=g68_trail] at @s run function glade:torch/marker_tick")
+# Add one dedicated award before the closing thank-you, shifting later slides.
+cond68="if score #g63_best glade matches 1.."
+sub68=[{"selector":"@a[tag=g63_award]","color":"white"},{"text":" — ","color":"gray"},{"score":{"name":"#g63_best","objective":"glade"},"color":"aqua"},{"text":" torches placed","color":"aqua"}]
+put("finale/torch_award",[
+    "tag @a remove g63_award",
+    "scoreboard players set #g63_best glade 0",
+    "execute as @a[tag=g63_roster] run scoreboard players operation #g63_best glade > @s g68_placed",
+    "execute as @a[tag=g63_roster] if score @s g68_placed = #g63_best glade run tag @s add g63_award",
+    f"execute {cond68} run title @a[tag=g63_roster] subtitle "+json.dumps(sub68),
+    f"execute {cond68} run title @a[tag=g63_roster] title "+ceremony65("LIGHT OF CHRISTMAS"),
+    f"execute {cond68} run tellraw @a[tag=g63_roster] "+json.dumps([{"text":"LIGHT OF CHRISTMAS: ","color":"gold"}]+sub68),
+    f"execute {cond68} run tellraw @a[tag=g63_roster] "+msg("Someone took decorating the maze a little too seriously.","gray"),
+    f"execute {cond68} run "+sound("block.note_block.chime","@a[tag=g63_roster]",.7,1)])
+ft68=get("finale/tick")
+for old,new in ((2100,2190),(2000,2090),(1900,1990),(1790,1880)):
+    ft68=ft68.replace(f"matches {old}",f"matches {new}")
+put("finale/tick",ft68.strip()+"\nexecute if score #g63_clock glade matches 1790 run function glade:finale/torch_award")
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
