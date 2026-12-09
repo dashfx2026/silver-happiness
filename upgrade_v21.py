@@ -3525,6 +3525,55 @@ put("mimic/spawn",get("mimic/spawn").replace("IsBaby:0b","IsBaby:0b,DrownedConve
 # Preserve human-readable language entries without a visible custom name.
 ll65=json.loads(lang.read_text());ll65["entity.glade.mimic"]="Mimic";lang.write_text(json.dumps(ll65))
 
+# v2.6.5 phase F2: use the exact AvatarRenderState generic required by
+# PlayerModel, and a renderer without the zombie equipment/head layers.
+(java/"MimicRenderer.java").write_text('''package glade;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+public final class MimicRenderer extends LivingEntityRenderer<Zombie,AvatarRenderState,PlayerModel> {
+ private final PlayerModel wide,slim;
+ private final java.util.Map<String,net.minecraft.world.entity.player.PlayerSkin> skins=new java.util.HashMap<>();
+ public MimicRenderer(EntityRendererProvider.Context context){
+  super(context,new PlayerModel(context.bakeLayer(ModelLayers.PLAYER),false),.45f);
+  wide=model;
+  slim=new PlayerModel(context.bakeLayer(ModelLayers.PLAYER_SLIM),true);
+ }
+ @Override public AvatarRenderState createRenderState(){return new AvatarRenderState();}
+ @Override public Identifier getTextureLocation(AvatarRenderState state){return state.skin.body().texturePath();}
+ @Override protected boolean shouldShowName(Zombie entity,double distance){return false;}
+ @Override public void extractRenderState(Zombie entity,AvatarRenderState state,float partialTick){
+  super.extractRenderState(entity,state,partialTick);
+  HumanoidMobRenderer.extractHumanoidRenderState(entity,state,partialTick,itemModelResolver);
+  state.skin=DefaultPlayerSkin.getDefaultSkin();
+  var profile=entity.getItemBySlot(EquipmentSlot.HEAD).get(DataComponents.PROFILE);
+  if(profile!=null){
+   String name=profile.name().orElse("");
+   var connection=Minecraft.getInstance().getConnection();
+   if(connection!=null){
+    var info=connection.getPlayerInfo(name);
+    if(info!=null)skins.put(name,info.getSkin());
+   }
+   state.skin=skins.getOrDefault(name,state.skin);
+  }
+  state.showHat=true;state.showJacket=true;state.showLeftPants=true;state.showRightPants=true;
+  state.showLeftSleeve=true;state.showRightSleeve=true;state.showCape=false;
+ }
+ @Override public void submit(AvatarRenderState state,com.mojang.blaze3d.vertex.PoseStack pose,net.minecraft.client.renderer.SubmitNodeCollector collector,net.minecraft.client.renderer.state.CameraRenderState camera){
+  model=state.skin.model().name().equals("SLIM")?slim:wide;
+  super.submit(state,pose,collector,camera);
+ }
+}
+''')
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
