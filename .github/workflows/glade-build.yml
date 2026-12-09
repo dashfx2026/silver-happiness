@@ -86,7 +86,7 @@ jobs:
           with zipfile.ZipFile(jar) as z:
               assert z.testzip() is None
               classes=[n for n in z.namelist() if n.endswith(".class")]
-              assert set(classes)=={"glade/Client.class","glade/Glade.class","glade/Hunter.class"}, classes
+              assert set(classes)=={"glade/Client.class","glade/Glade.class","glade/Hunter.class","glade/Mimics.class","glade/MimicRenderer.class","glade/MimicRenderer$State.class"}, classes
               unexpected=[n for n in z.namelist() if re.search(r"\.(exe|dll|so|bat|ps1|sh|jar|zip|vbs|js|msi|scr)$",n,re.I)]
               assert not unexpected,unexpected
               needles=[b"java/lang/Runtime",b"java/lang/ProcessBuilder",b"java/net/",b"java/nio/file",b"java/io/File",b"javax/crypto",b"java/lang/reflect",b"java/lang/ClassLoader",b"getenv",b"loadLibrary"]
