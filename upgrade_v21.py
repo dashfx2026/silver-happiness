@@ -4294,7 +4294,7 @@ native68=''' private static net.minecraft.world.item.Item[] trailItems68(){retur
  }
  private static final java.util.Map<java.util.UUID,java.util.List<net.minecraft.world.item.ItemStack>> heldTrail68=new java.util.HashMap<>();
  private static void keepTrail68(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event){
-  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) || !player.getTags().contains("glade_runner"))return;
+  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) || !player.entityTags().contains("glade_runner"))return;
   var saved=new java.util.ArrayList<net.minecraft.world.item.ItemStack>();
   event.getDrops().removeIf(drop->{if(isTrail68(drop.getItem())||drop.getItem().is(net.minecraft.world.item.Items.TORCH)){saved.add(drop.getItem().copy());return true;}return false;});
   if(!saved.isEmpty())heldTrail68.put(player.getUUID(),saved);
@@ -4302,11 +4302,11 @@ native68=''' private static net.minecraft.world.item.Item[] trailItems68(){retur
  private static void restoreTrail68(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerRespawnEvent event){
   if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player))return;
   var saved=heldTrail68.remove(player.getUUID());
-  if(saved!=null)for(var stack:saved){player.getInventory().add(stack);if(!stack.isEmpty())player.drop(stack,false);}
+  if(saved!=null)for(var stack:saved){player.getInventory().add(stack);if(!stack.isEmpty())heldTrail68.computeIfAbsent(player.getUUID(),id->new java.util.ArrayList<>()).add(stack);}
  }
  private static void convertTrail68(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event){
-  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!player.getTags().contains("glade_runner")||player.tickCount%10!=0)return;
-  var board=player.getScoreboard();
+  if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player)||!player.entityTags().contains("glade_runner")||player.tickCount%10!=0)return;
+  var board=((net.minecraft.server.level.ServerLevel)player.level()).getServer().getScoreboard();
   var obj=board.getObjective("g68_color");if(obj==null)return;
   var score=board.getPlayerScoreInfo(player,obj);if(score==null)return;
   int color=score.value();if(color<1||color>12)return;
@@ -4326,6 +4326,31 @@ lines68=get("torch/assign").splitlines()
 idx68=lines68.index("clear @s minecraft:torch")+1
 lines68[idx68:idx68]=["clear @s glade:"+name.lower()+"_torch" for name,_ in torchcolors68]
 put("torch/assign",lines68)
+# D4: grant only the trail torch items permission to attach to blocks in
+# adventure mode and permit breaking only the corresponding trail color.
+# Components are on the registered item defaults, so all obtained stacks work.
+p=java/"Glade.java";j=p.read_text()
+# Use a command-side item modifier to apply adventure predicates without
+# depending on unstable native constructors.
+modifier68=Path("src/main/resources/data/glade/item_modifier")
+for name,color in torchcolors68:
+    key=name.lower()+"_torch"
+    json68(modifier68/(key+".json"),{"function":"minecraft:set_components","components":{"minecraft:can_place_on":{"predicates":[{}]},"minecraft:can_break":{"predicates":[{"blocks":["glade:"+key,"glade:wall_"+key]}]}}})
+# Apply only when the stack lacks placement permission, retaining count and
+# avoiding repeated network inventory updates.
+lines68=get("torch/tick").splitlines()
+lines68.append("execute as @a[tag=glade_runner] run function glade:torch/permissions")
+put("torch/tick",lines68)
+perm68=[]
+for slot in [*[f"hotbar.{i}" for i in range(9)],*[f"inventory.{i}" for i in range(27)],"weapon.offhand"]:
+    for name,color in torchcolors68:
+        key=name.lower()+"_torch"
+        perm68.append(f"execute if items entity @s {slot} glade:{key}[!minecraft:can_place_on] run item modify entity @s {slot} glade:{key}")
+put("torch/permissions",perm68)
+# A dropped torch restored into a full inventory remains pending and is
+# retried on subsequent ticks instead of silently vanishing.
+j=j.replace("var desired=trailItems68()[color-1];var inv=player.getInventory();","var desired=trailItems68()[color-1];var inv=player.getInventory(); var pending=heldTrail68.remove(player.getUUID()); if(pending!=null)for(var stack:pending){inv.add(stack);if(!stack.isEmpty())heldTrail68.computeIfAbsent(player.getUUID(),id->new java.util.ArrayList<>()).add(stack);}")
+p.write_text(j)
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
