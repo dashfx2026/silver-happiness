@@ -3990,6 +3990,109 @@ p=java/"Hunter.java";j=p.read_text()
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.6.7-alpha","2.6.8-alpha"))
 
+# v2.6.8 phase B: sculpted ground titans. Preserve existing animation bones,
+# replace broad cuboids with tapered overlapping anatomical sections.
+def titan68(name,parts,motion,palette,angles,details):
+    creature64(name,parts,motion,palette)
+    path=assets/f"geckolib/models/entity/{name}.geo.json"
+    data=json.loads(path.read_text());bones=data["minecraft:geometry"][0]["bones"]
+    # Rotate individual cuboids around their own centers; GeckoLib supports
+    # cube pivot/rotation in geometry 1.12.0.
+    for bone in bones:
+        for idx,cube in enumerate(bone["cubes"]):
+            rotation=angles.get((bone["name"],idx))
+            if rotation:
+                cube["pivot"]=[o+d/2 for o,d in zip(cube["origin"],cube["size"])]
+                cube["rotation"]=rotation
+    path.write_text(json.dumps(data))
+    # Paint material-specific scratches, grooves and edge highlights onto UVs.
+    # Decode our own RGBA PNG (filter zero), preserving alpha and atlas layout.
+    texture=assets/f"textures/entity/{name}.png"
+    raw=texture.read_bytes();off=8;payload=b""
+    while off<len(raw):
+        length=struct.unpack(">I",raw[off:off+4])[0];typ=raw[off+4:off+8]
+        if typ==b"IDAT":payload+=raw[off+8:off+8+length]
+        off+=length+12
+    rows=zlib.decompress(payload);stride=512*4+1
+    pixels=bytearray(b"".join(rows[y*stride+1:(y+1)*stride] for y in range(512)))
+    rr=random.Random("sculpted68_"+name)
+    for bone,part in zip(bones,parts):
+        for cube,(_,size,material) in zip(bone["cubes"],part[3]):
+            u,v=cube["uv"];w,h,d=map(math.ceil,size)
+            if material=="glow":continue
+            # Restrict texture detailing to the actual occupied UV island.
+            for yy in range(v,v+h+d):
+                for xx in range(u,u+2*(w+d)):
+                    q=(yy*512+xx)*4
+                    if pixels[q+3]!=255:continue
+                    delta=0
+                    if (xx-u) in (0,d,d+w,2*d+w,2*(w+d)-1) or yy-v in (d,d+h-1):delta+=11
+                    if material=="bone" and (xx+2*yy)%11==0:delta-=19
+                    if material=="plate" and (xx+3*yy)%17==0:delta-=25
+                    if material=="skin" and details=="fur":delta+=10 if (xx+yy//3)%3==0 else -7
+                    if material=="skin" and details=="muscle":delta+=12 if (xx+yy//2)%7==0 else -3
+                    if rr.random()<.025:delta-=30
+                    for k in range(3):pixels[q+k]=max(0,min(255,pixels[q+k]+delta))
+    scan=b"".join(b"\0"+bytes(pixels[y*2048:(y+1)*2048]) for y in range(512))
+    texture.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",512,512,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(scan))+chunk(b"IEND",b""))
+def bone68(name,pivot,parent,*cubes):return (name,pivot,parent,list(cubes))
+def c68(x,y,z,w,h,d,m="skin"):return c64(x,y,z,w,h,d,m)
+# Griever: wedge-shaped ribcage, sunken face, hunched back, knuckle joints.
+gr68=[root64,
+ bone68("body",[0,23,0],"root",c68(-5,18,-3,10,6,8),c68(-7,23,-4,14,6,10),c68(-9,28,-5,18,6,11),c68(-7,33,-4,14,4,9),c68(-4,36,0,8,3,5,"plate"),c68(-5,24,-5,10,8,1,"shadow"),c68(-2,26,-6,4,4,2,"glow"),c68(-6,25,-6,2,7,2,"bone"),c68(4,25,-6,2,7,2,"bone"),c68(-3,30,-6,6,2,2,"bone")),
+ bone68("head",[0,33,-2],"body",c68(-4,33,-7,8,5,7,"bone"),c68(-3,38,-5,6,3,5,"skin"),c68(-4,35,-8,3,1,1,"glow"),c68(1,35,-8,3,1,1,"glow"),c68(-3,32,-8,6,2,5,"shadow"),c68(-2,32,-9,1,2,1,"bone"),c68(1,32,-9,1,2,1,"bone"))]
+grrot={("body",7):[0,0,-24],("body",8):[0,0,24],("body",4):[-18,0,0],("head",1):[12,0,0]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*12;n=side+"_arm"
+    gr68.append(bone68(n,[x,31,0],"body",c68(x-4,27,-4,8,7,8,"plate"),c68(x-3.5,21,-3,7,8,7),c68(x-2.5,17,-2.5,5,5,6,"skin")))
+    grrot[(n,0)]=[0,0,sign*23]
+    n+="_fist"
+    gr68.append(bone68(n,[x,18,0],side+"_arm",c68(x-3,12,-3,6,7,7),c68(x-4,6,-4,8,8,8,"plate"),c68(x-3,3,-5,6,5,7,"bone"),*[c68(x+u,3,-6,1.4,3,2,"shadow") for u in (-2.5,-.5,1.5)]))
+    x=sign*5;n=side+"_leg"
+    gr68.append(bone68(n,[x,20,0],"root",c68(x-3.5,13,-3,7,8,7),c68(x-2.5,6,-2,5,8,6,"plate"),c68(x-3,1,-5,6,6,8),*[c68(x+u,0,-6,1.5,3,3,"bone") for u in (-2.5,-.5,1.5)]))
+    grrot[(n,0)]=[0,0,-sign*10]
+titan68("griever",gr68,gm66,palette66((48,44,43),(146,125,111),(255,57,32),(19,17,19),(73,62,58)),grrot,"muscle")
+animation66("griever",1.05,wave66({"body":[2,0,1],"head":[2,3,0]}),gw66,ga66,1.0)
+# Hollow: open ribcage, ruined overlapping armor scales and uneven pauldrons.
+ho68=[root64,
+ bone68("body",[0,17,0],"root",c68(-4,17,-3,8,4,6,"shadow"),c68(-3,21,-2,6,9,5,"shadow"),c68(-1,21,-4,2,9,2,"glow"),c68(-6,23,-4,4,7,3,"plate"),c68(2,23,-4,4,7,3,"plate"),c68(-5,29,-3,10,3,6,"bone"),c68(-6,17,-4,12,3,8,"plate"),c68(-4,20,-5,3,2,1,"bone"),c68(1,20,-5,3,2,1,"bone")),
+ bone68("head",[0,31,0],"body",c68(-3,31,-3,6,6,6,"bone"),c68(-4,35,-4,8,3,8,"plate"),c68(-4,32,-4,2,4,7,"plate"),c68(2,33,-4,2,3,7,"plate"),c68(-2,34,-4.5,4,1,1,"glow"),c68(-3,31,-5,2,3,2,"plate"),c68(2,38,-2,1,3,2,"bone"))]
+horot={("body",3):[0,-20,-14],("body",4):[0,20,14],("head",6):[0,0,-24]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*9;n=side+"_arm"
+    cubes=[c68(x-3,24,-3,6,6,6,"plate"),c68(x-2,16,-2,4,9,4,"bone"),c68(x-2.5,10,-3,5,7,5,"skin"),c68(x-3,9,-4,6,3,6,"plate")]
+    if sign<0:cubes.extend([c68(x-5,27,-4,9,4,8,"plate"),c68(x-5,23,-4,3,5,7,"plate"),c68(x-4,19,-4,2,5,6,"bone")])
+    else:cubes.append(c68(x-2,27,-2,4,4,5,"bone"))
+    ho68.append(bone68(n,[x,28,0],"body",*cubes));horot[(n,0)]=[0,0,sign*25]
+    x=sign*4;n=side+"_leg"
+    ho68.append(bone68(n,[x,17,0],"root",c68(x-2,11,-2,4,7,4,"bone"),c68(x-3,9,-4,6,5,5,"plate"),c68(x-2.5,3,-2,5,7,5,"skin"),c68(x-3,0,-5,6,4,8,"plate")))
+    horot[(n,1)]=[15,0,0]
+titan68("hollow",ho68,hm66,palette66((65,74,71),(157,164,145),(93,235,105),(19,34,26),(79,89,78)),horot,"armor")
+animation66("hollow",1.38,wave66({"head":[1,3,0]}),hw66,{"right_arm":{"rotation":[[0,0,0],[-95,0,0],[30,0,0],[0,0,0]]},"body":{"rotation":[[0,0,0],[0,-18,0],[0,22,0],[0,0,0]]}},1.1)
+# Krampus: tapered goat anatomy, sweeping segmented horns, jagged fur mantle.
+kr68=[root64,
+ bone68("body",[0,26,0],"root",c68(-4,23,-3,8,7,7),c68(-5,29,-4,10,7,8),c68(-6,34,-4,12,5,8,"shadow"),c68(-4,38,-2,8,3,6,"skin"),c68(-5,29,4,10,12,7,"plate"),c68(-4,27,5,8,3,5,"plate"),c68(-3,41,4,6,3,4,"plate"),*[c68(x,34-(i%2)*2,-5,2,6,3,"shadow") for i,x in enumerate(range(-6,6,2))]),
+ bone68("head",[0,39,-1],"body",c68(-3,39,-5,6,7,7),c68(-2.5,40,-9,5,4,5,"bone"),c68(-1.5,40,-11,3,2,2,"shadow"),c68(-3,44,-6,2,1,1,"glow"),c68(1,44,-6,2,1,1,"glow"),c68(-2,35,-7,4,5,3,"shadow"),c68(-1,32,-7,2,4,2,"shadow"),c68(-5,43,-2,3,2,3,"skin"),c68(2,43,-2,3,2,3,"skin"))]
+krrot={("body",4):[-14,0,0],("head",7):[0,0,30],("head",8):[0,0,-30]}
+for side,sign in [("left",1),("right",-1)]:
+    x=sign*4;n=side+"_horn"
+    kr68.append(bone68(n,[x,46,0],"head",c68(x-1.7,45,-1,3.4,5,3.4,"bone"),c68(x+sign*1.4-1.4,49,0,2.8,5,2.8,"bone"),c68(x+sign*3-1.1,52,2,2.2,4,2.2,"bone"),c68(x+sign*4-.7,54,5,1.4,3,1.4,"bone"),c68(x+sign*4-.4,54,7,.8,2,.8,"bone")))
+    for i,ang in enumerate([(10,0,-sign*20),(25,0,-sign*35),(55,0,-sign*35),(85,0,-sign*10),(120,0,0)]):krrot[(n,i)]=list(ang)
+    x=sign*8;n=side+"_arm"
+    kr68.append(bone68(n,[x,35,0],"body",c68(x-2.5,29,-2.5,5,8,5,"shadow"),c68(x-1.8,21,-2,3.6,9,4),c68(x-2.2,14,-2.4,4.4,8,4.8,"shadow"),c68(x-2,11,-3,4,4,4),*[c68(x+u,8,-4,1,4,2,"bone") for u in (-1.7,-.4,.9)]))
+    krrot[(n,0)]=[0,0,sign*18]
+    x=sign*4;n=side+"_leg"
+    kr68.append(bone68(n,[x,25,0],"root",c68(x-2.5,19,-3,5,7,6),c68(x-1.7,13,-1,3.4,8,4,"shadow")))
+    krrot[(n,0)]=[-20,0,0];krrot[(n,1)]=[20,0,0]
+    kr68.append(bone68(n+"_hock",[x,14,2],n,c68(x-1.4,6,1,2.8,9,3,"skin"),c68(x-1.8,1,-2,3.6,6,4,"shadow"),c68(x-2,0,-3,1.7,3,5,"bone"),c68(x+.3,0,-3,1.7,3,5,"bone")))
+    krrot[(n+"_hock",0)]=[-28,0,0]
+titan68("krampus",kr68,km66,palette66((55,35,25),(192,160,114),(255,124,36),(28,20,17),(131,22,40)),krrot,"fur")
+animation66("krampus",.72,wave66({"head":[6,10,0],"body":[3,0,2]}),kw66,ka66,.72)
+for name in ("griever","hollow","krampus"):
+    geo=json.loads((assets/f"geckolib/models/entity/{name}.geo.json").read_text())["minecraft:geometry"][0]["bones"]
+    assert sum(len(b["cubes"]) for b in geo)>=30,name
+    assert sum("rotation" in c for b in geo for c in b["cubes"])>=5,name
+
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
