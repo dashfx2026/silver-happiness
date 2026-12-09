@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.6.8 gameplay and validate references
+      - name: Generate v2.7 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -113,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: security-audit-v2.6.8
+          name: security-audit-v2.7
           path: project/security/
           if-no-files-found: warn
       - name: Headless Minecraft command-loading smoke test
@@ -398,6 +398,25 @@ jobs:
               rcon("function glade:round/objectives")
               check("execute unless score relay_0 glade_objectives matches -2147483648..2147483647")
               check("execute if score exit_status glade_objectives matches 1")
+              # Validate the actual End sanctuary before testing the finale.
+              deadline=time.monotonic()+300
+              while time.monotonic()<deadline:
+                  result=rcon("execute if score #endready70 glade matches 1")
+                  if "Test passed" in result: break
+                  time.sleep(2)
+              check("execute if score #endready70 glade matches 1")
+              rcon("execute in minecraft:the_end run forceload add 4080 4064 4111 4127")
+              time.sleep(3)
+              check("execute in minecraft:the_end if block 4096 80 4101 minecraft:smooth_quartz")
+              check("execute in minecraft:the_end if block 4096 106 4114 minecraft:gold_block")
+              rcon('execute in minecraft:the_end run summon glade:world_ender 4096 90 4114 {NoAI:1b,NoGravity:1b,Tags:["ci_kaiju"]}')
+              rcon("execute in minecraft:the_end as @e[tag=ci_kaiju] run attribute @s minecraft:scale base set 32")
+              check("execute in minecraft:the_end if entity @e[type=glade:world_ender,tag=ci_kaiju]")
+              result=rcon("execute in minecraft:the_end as @e[tag=ci_kaiju,limit=1] run attribute @s minecraft:scale base get")
+              assert "32" in result,result
+              rcon("execute in minecraft:the_end run kill @e[tag=ci_kaiju]")
+              # Test the old fallback independently, then the new timeline.
+              rcon("scoreboard players set #endready70 glade 0")
               # Exercise the ceremony scheduler in the headless server.
               rcon("function glade:finale/objectives")
               rcon("function glade:finale/start")
@@ -405,6 +424,13 @@ jobs:
               rcon("scoreboard players set #g63_clock glade 2189")
               time.sleep(1)
               check("execute if score #g63_active glade matches 0")
+              rcon("scoreboard players set #endready70 glade 1")
+              rcon("function glade:finale/start")
+              rcon("scoreboard players set #g63_clock glade 2709")
+              time.sleep(1)
+              check("execute if score #g63_active glade matches 0")
+              check("execute if score #endbuild70 glade matches 1")
+              print("END SMOKE PASS: sanctuary architecture, native kaiju and scale, finale return and restoration trigger")
               finale=pathlib.Path("src/main/resources/data/glade/function/finale")
               assert "Try Again?" in (finale/"return.mcfunction").read_text()
               assert "tag=!g63_done" in rt and "unless entity" in rt
@@ -437,7 +463,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.6.8-Personal-Trails
+          name: THE-GLADE-v2.7-False-Sanctuary-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
