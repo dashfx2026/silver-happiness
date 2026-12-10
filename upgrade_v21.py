@@ -5194,6 +5194,59 @@ put("finale/return",get("finale/return").strip()+"\nexecute in minecraft:the_end
 # the fallback overworld ending is being tested.
 # A fullwidth floor in the viewing lane covers terrain holes.
 # The portal destination remains a scripted gateway, not a vanilla portal.
+# v2.7.3 A: independent display beam, physical illumination and
+# readable kaiju armor even on clients without working emissive layers.
+# Brighten the base texture and add luminous armor seams to the mask.
+base73=assets/"textures/entity/world_ender.png"
+mask73=assets/"textures/entity/world_ender_glowmask.png"
+base=decode72(base73);mask=decode72(mask73)
+for bone in json.loads(geo70.read_text())["minecraft:geometry"][0]["bones"]:
+    for cube in bone["cubes"]:
+        u,v=cube["uv"];w,h,d=map(math.ceil,cube["size"])
+        for yy in range(v,v+h+d):
+            for xx in range(u,u+2*(w+d)):
+                q=(yy*512+xx)*4
+                if not base[q+3]:continue
+                if mask[q+3]:
+                    base[q:q+3]=bytes((105,238,255));mask[q:q+3]=bytes((105,238,255))
+                else:
+                    for k in range(3):base[q+k]=min(255,int(base[q+k]*1.45+35))
+                    if bone["name"]!="jaw" and (xx-u)%9 in (0,1) and (yy-v)%7<5:
+                        base[q:q+3]=bytes((40,155,205));mask[q:q+4]=bytes((40,155,205,255))
+encode72(base73,base);encode72(mask73,mask)
+# Preload all relevant body/beam chunks, including the off-axis lights.
+put("end70/awaken",get("end70/awaken").replace("4096 1 4172","4096 1 4172").strip()+"\nexecute in minecraft:the_end run forceload add 4064 4128 4127 4191")
+# Real light blocks are placed only into air, and are removed only if
+# still light blocks. A fixed final-pose lattice avoids leaving trails.
+lights73=[]
+for y in range(92,211,7):
+    for x in (4077,4085,4096,4107,4115):
+        for z in (4143,4153,4163,4173,4183):
+            lights73.append((x,y,z))
+put("end73/lights_on",[f"execute in minecraft:the_end if block {x} {y} {z} air run setblock {x} {y} {z} light[level=15]" for x,y,z in lights73])
+put("end73/lights_off",[f"execute in minecraft:the_end if block {x} {y} {z} light run setblock {x} {y} {z} air" for x,y,z in lights73])
+# A fullbright physical display beam is independent of particle settings.
+# Construct overlapping segments along the existing mouth-to-palace line.
+def display73(x,y,z,block,scale,tag):
+    sx,sy,sz=scale
+    nbt={"block_state":{"Name":"minecraft:"+block},"brightness":{"block":15,"sky":15},"view_range":4.0,"shadow_radius":0.0,"Tags":[tag],"transformation":{"translation":[-sx/2,-sy/2,-sz/2],"left_rotation":[0.,0.,0.,1.],"scale":[sx,sy,sz],"right_rotation":[0.,0.,0.,1.]}}
+    return f"execute in minecraft:the_end run summon minecraft:block_display {x:.3f} {y:.3f} {z:.3f} "+json.dumps(nbt,separators=(",",":"))
+beam73=["execute in minecraft:the_end run kill @e[tag=g73_beam]"]
+for i in range(76):
+    t=i/75;y=196+(94-196)*t;z=4144+(4079-4144)*t
+    beam73.append(display73(4096,y,z,"cyan_stained_glass",(3.6,3.6,3.6),"g73_beam"))
+    beam73.append(display73(4096,y,z,"sea_lantern",(1.45,2.0,2.0),"g73_beam"))
+put("end73/beam_show",beam73)
+put("end73/beam_hide",["execute in minecraft:the_end run kill @e[tag=g73_beam]"])
+put("end70/fire",[call("end73/beam_show"),*get("end70/fire").splitlines()])
+put("end70/blackout",[call("end73/beam_hide"),*get("end70/blackout").splitlines()])
+# Keep return and emergency stop deterministic.
+for n in ("finale/return","stop"):
+    put(n,[call("end73/beam_hide"),call("end73/lights_off"),"execute in minecraft:the_end run forceload remove 4064 4128 4127 4191",*get(n).splitlines()])
+# Light up at the end of the rise, before the charge starts.
+ft73=get("finale/tick").splitlines()
+ft73.append("execute if score #endready70 glade matches 1 if score #g63_clock glade matches 3592 run function glade:end73/lights_on")
+put("finale/tick",ft73)
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
