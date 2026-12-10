@@ -5071,6 +5071,74 @@ lines72.extend(["scoreboard players set #haunt_clock72 glade 0","scoreboard play
 put("finale/start",lines72)
 put("end70/roar",[l for l in get("end70/roar").splitlines() if "title " not in l])
 put("finale/return",get("finale/return").strip()+"\nexecute in minecraft:overworld run fill 365 -45 103 369 -45 107 polished_deepslate\nexecute in minecraft:the_end run forceload remove 4080 4096 4111 4127")
+# v2.7.2 B: guaranteed viewing lane and supported lighting.
+# Move the audience to the north side of the island facing south.
+# Move the tree out of the central sightline, and remove the south ridge
+# within the reveal corridor. Build a flat viewing platform with rails.
+put("end72/view_lane",[
+    "execute in minecraft:the_end run forceload add 4080 4096 4111 4191",
+    "execute in minecraft:the_end run fill 4080 81 4128 4111 126 4143 air",
+    "execute in minecraft:the_end run fill 4080 81 4144 4111 126 4159 air",
+    "execute in minecraft:the_end run fill 4080 81 4160 4111 126 4175 air",
+    "execute in minecraft:the_end run fill 4080 81 4176 4111 126 4191 air",
+    "execute in minecraft:the_end run fill 4085 80 4128 4107 80 4167 polished_andesite",
+    "execute in minecraft:the_end run fill 4084 81 4128 4084 81 4167 quartz_bricks",
+    "execute in minecraft:the_end run fill 4108 81 4128 4108 81 4167 quartz_bricks",
+    "execute in minecraft:the_end run fill 4084 81 4168 4108 81 4168 quartz_bricks"])
+# A nearer giant reduces the render-distance and entity-tracking problem.
+# The giant is cinematic only, and its feet are initially below the terrain.
+put("end70/awaken",get("end70/awaken").replace("4096 1 4184","4096 1 4172").replace("4080 4176 4111 4191","4080 4160 4111 4191").replace("execute in minecraft:the_end as @a[tag=g63_roster] at @s run tp @s ~ ~ ~ 0 0","execute in minecraft:the_end run tp @a[tag=g63_roster] 4096 82 4135 0 -30").strip()+"\nexecute in minecraft:the_end positioned 4096 90 4172 run particle minecraft:flash ~ ~ ~ 0 0 0 0 1 force @a[tag=g63_roster]\n"+sound("entity.lightning_bolt.thunder","@a[tag=g63_roster]",1,.65))
+# Avoid clipping the giant into a distant mountain, and retain its
+# chunk tickets until the cinematic is done.
+put("end70/rise",get("end70/rise").replace("4096 105 4184","4096 105 4172").strip())
+# Make the lane part of every build and restoration. A separate delayed
+# stage allows the forced chunks to load before the fills.
+put("end72/lane_load",["execute in minecraft:the_end run forceload add 4080 4096 4111 4191","schedule function glade:end72/lane_finish 20t replace"])
+ready72=get("end70/ready").splitlines()
+put("end70/ready",[call("end72/lane_load")])
+put("end72/lane_finish",[call("end72/view_lane"),*ready72,"execute in minecraft:the_end run forceload remove 4080 4096 4111 4191"])
+# Lanterns in the exterior extraction region are replaced with solid
+# froglights, avoiding detached items when supports change.
+for f in root.glob("build/*.mcfunction"):
+    updated=[]
+    for line in f.read_text().splitlines():
+        m=re.match(r"(setblock|fill) (-?\d+) (-?\d+) (-?\d+)(?: (-?\d+) (-?\d+) (-?\d+))? (?:minecraft:)?lantern(?:\[[^\]]+\])?(.*)$",line)
+        if m and int(m[2])>=253 and int(m[2])<=392:
+            line=re.sub(r"(?:minecraft:)?lantern(?:\[[^\]]+\])?","minecraft:ochre_froglight",line)
+        updated.append(line)
+    f.write_text("\n".join(updated)+"\n")
+# Replace unsupported lantern placements in the End cottages and palace.
+# Froglights provide warm light even if the nearby wall is destroyed.
+for f in root.glob("end70/arch_build_*.mcfunction"):
+    f.write_text(re.sub(r"\blantern(?:\[[^\]]+\])?(?=\s|$)","ochre_froglight",f.read_text()))
+# Increase localized glow strength and differentiate every hunter.
+glow72={"griever":(1.9,"1.0,0.12,0.12"),"stalker":(.8,"0.95,0.95,0.95"),"hollow":(1.9,"0.33,1.0,0.33"),"krampus":(2.1,"1.0,0.46,0.0"),"imp":(1.2,"1.0,0.87,0.2"),"frost_revenant":(1.65,"0.33,0.8,1.0"),"abyssal_maw":(.75,"0.0,0.9,0.66"),"dread_sovereign":(2.1,"0.73,0.33,1.0"),"lurker":(.6,"0.2,0.47,1.0"),"angel":(1.7,"1.0,0.13,0.27"),"mimic":(1.55,"1.0,0.4,0.67")}
+put("horror/localglow70",[
+    "execute if score #g63_active glade matches 1 run return 0",
+    *[f"execute as @e[type=glade:{n}] at @s if entity @a[distance=..32] run particle minecraft:dust{{color:[{color}],scale:0.8}} ~ ~{y} ~ .15 .08 .15 0 5 normal @a[distance=..32]" for n,(y,color) in glow72.items()]])
+# Update the emissive masks and their corresponding base texture pixels
+# using the same chosen palette. This preserves the detailed geometry.
+for name,(height,color) in glow72.items():
+    maskpath=assets/f"textures/entity/{name}_glowmask.png"
+    if not maskpath.exists():continue
+    def decode72(path):
+        raw=path.read_bytes();pos=8;payload=b""
+        while pos<len(raw):
+            length=struct.unpack(">I",raw[pos:pos+4])[0]
+            if raw[pos+4:pos+8]==b"IDAT":payload+=raw[pos+8:pos+8+length]
+            pos+=length+12
+        scan=zlib.decompress(payload)
+        return bytearray(b"".join(scan[y*2049+1:(y+1)*2049] for y in range(512)))
+    def encode72(path,pixels):
+        scan=b"".join(b"\0"+bytes(pixels[y*2048:(y+1)*2048]) for y in range(512))
+        path.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",512,512,8,6,0,0,0))+chunk(b"IDAT",zlib.compress(scan))+chunk(b"IEND",b""))
+    basepath=assets/f"textures/entity/{name}.png"
+    mask=decode72(maskpath);base=decode72(basepath)
+    rgb=bytes(round(float(c)*255) for c in color.split(","))
+    for q in range(0,len(mask),4):
+        if mask[q+3]:
+            mask[q:q+3]=rgb;base[q:q+3]=rgb
+    encode72(maskpath,mask);encode72(basepath,base)
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
