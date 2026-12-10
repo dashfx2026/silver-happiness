@@ -71,6 +71,16 @@ jobs:
                   assert f"data/glade/function/winter/{name}.mcfunction" in files,name
               for name in ("Hunter","Glade","Client"):
                   assert f"glade/{name}.class" in files,name
+              world_model=json.loads(z.read("assets/glade/geckolib/models/entity/world_ender.geo.json"))
+              world_anim=json.loads(z.read("assets/glade/geckolib/animations/entity/world_ender.animation.json"))["animations"]
+              beam=next(b for b in world_model["minecraft:geometry"][0]["bones"] if b["name"]=="muzzle_beam")
+              assert beam["parent"]=="head" and len(beam["cubes"])==4
+              assert world_anim["idle"]["bones"]["muzzle_beam"]["scale"]==[0,0,0]
+              assert world_anim["attack"]["bones"]["muzzle_beam"]["scale"]["6.0"]==[1,1,1]
+              assert world_anim["attack"]["bones"]["muzzle_beam"]["scale"]["12.0"]==[0,0,0]
+              fire=z.read("data/glade/function/end70/fire.mcfunction").decode()
+              assert "end73/beam_show" not in fire and "end70/beam" not in fire
+              print("Verified head-parented beam geometry and animation timing")
               print("Verified packaged winter assets and classes:", jars[0].name)
           PY
       - name: Audit source and packaged mod
@@ -463,7 +473,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.5-Apocalypse-Testing
+          name: THE-GLADE-v2.7.6-Apocalypse-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
