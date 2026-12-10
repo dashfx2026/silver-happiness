@@ -5399,6 +5399,66 @@ put("end75/muzzle_marker",[
 assert muzzle75 in beam75 and impact75 in beam75
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.4-alpha","2.7.5-alpha"))
+# v2.7.6: the visible beam is part of the animated head geometry.
+# Inherit the exact rendered head transform (including scale and yaw).
+# Do not draw the old world-space effects, which could visibly float.
+g76=json.loads(geo70.read_text())
+geometry76=g76["minecraft:geometry"][0]
+geometry76["description"].update({"visible_bounds_width":220,"visible_bounds_height":220,"visible_bounds_offset":[0,0,0]})
+# Flat UV patches in the existing 512px atlas, reserved after checking
+# every original cube's allocated UV rectangle.
+used76=set()
+for bone in geometry76["bones"]:
+    for cube in bone["cubes"]:
+        u,v=cube["uv"];w,h,d=map(math.ceil,cube["size"])
+        for yy in range(v,v+h+d):
+            for xx in range(u,u+2*(w+d)):used76.add((xx,yy))
+def patch76(rgb,alpha):
+    for y in range(0,510,2):
+        for x in range(0,510,2):
+            cells=[(x+a,y+b) for a in range(2) for b in range(2)]
+            if any(c in used76 for c in cells):continue
+            used76.update(cells)
+            for xx,yy in cells:
+                q=(yy*512+xx)*4
+                base76[q:q+4]=bytes((*rgb,alpha));mask76[q:q+4]=bytes((*rgb,alpha))
+            return {face:{"uv":[x,y],"uv_size":[2,2]} for face in ("north","south","east","west","up","down")}
+    raise AssertionError("No beam texture patch available")
+base76=decode72(base73);mask76=decode72(mask73)
+core76=patch76((220,255,255),255)
+edge76=patch76((45,195,255),255)
+# The pivot is at the open mouth, not the entity origin. Beam geometry
+# extends down and forward relative to the head, following its animation.
+muzzle76=[0,53,-15]
+beamBone76={"name":"muzzle_beam","parent":"head","pivot":muzzle76,"rotation":[-35,0,0],"cubes":[]}
+for origin,size,uv in [
+    ([-.72,52.28,-89],[1.44,1.44,74],core76),
+    ([-1.55,52.64,-89],[3.1,.72,74],edge76),
+    ([-.36,51.45,-89],[.72,3.1,74],edge76),
+    ([-1.8,51.2,-19],[3.6,3.6,4],edge76)]:
+    beamBone76["cubes"].append({"origin":origin,"size":size,"uv":uv})
+geometry76["bones"].append(beamBone76)
+geo70.write_text(json.dumps(g76))
+encode72(base73,base76);encode72(mask73,mask76)
+# The existing strike starts six seconds before fire. Reveal at six
+# seconds, hold through the 5.5-second firing window, hide at completion.
+a76=json.loads(anim73.read_text())["animations"]
+for clip in ("idle","walk"):
+    a76[clip]["bones"]["muzzle_beam"]={"scale":[0,0,0]}
+a76["attack"]["bones"]["muzzle_beam"]={"scale":{
+    "0.0":[0,0,0],"5.9":[0,0,0],"6.0":[1,1,1],
+    "11.5":[1,1,1],"11.6":[0,0,0],"12.0":[0,0,0]}}
+anim73.write_text(json.dumps({"format_version":"1.8.0","animations":a76}))
+# Remove the detached world-space beam and muzzle flash from the actual
+# cinematic. Preserve older cleanup functions for upgrading existing worlds.
+put("end70/fire",[l for l in get("end70/fire").splitlines()
+    if "end73/beam_show" not in l and "particle minecraft:flash" not in l and "end70/beam" not in l])
+put("end70/beam",["# Beam rendered by the animated muzzle bone."])
+# The debug command now triggers the same animation on the actual actor.
+put("end76/test_beam",[call("end73/strike")])
+assert any(b["name"]=="muzzle_beam" and b["parent"]=="head" for b in geometry76["bones"])
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.5-alpha","2.7.6-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
