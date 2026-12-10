@@ -5087,7 +5087,7 @@ put("end72/view_lane",[
     "execute in minecraft:the_end run fill 4084 81 4168 4108 81 4168 quartz_bricks"])
 # A nearer giant reduces the render-distance and entity-tracking problem.
 # The giant is cinematic only, and its feet are initially below the terrain.
-put("end70/awaken",get("end70/awaken").replace("4096 1 4184","4096 1 4172").replace("4080 4176 4111 4191","4080 4160 4111 4191").replace("execute in minecraft:the_end as @a[tag=g63_roster] at @s run tp @s ~ ~ ~ 0 0","execute in minecraft:the_end run tp @a[tag=g63_roster] 4096 82 4135 0 -30").strip()+"\nexecute in minecraft:the_end positioned 4096 90 4172 run particle minecraft:flash ~ ~ ~ 0 0 0 0 1 force @a[tag=g63_roster]\n"+sound("entity.lightning_bolt.thunder","@a[tag=g63_roster]",1,.65))
+put("end70/awaken",get("end70/awaken").replace("4096 1 4184","4096 1 4172").replace("4080 4176 4111 4191","4080 4160 4111 4191").replace("execute in minecraft:the_end as @a[tag=g63_roster] at @s run tp @s ~ ~ ~ 0 0","execute in minecraft:the_end run tp @a[tag=g63_roster] 4096 82 4135 0 -30").strip()+"\nexecute in minecraft:the_end positioned 4096 90 4172 run particle minecraft:flash{color:[1.0,1.0,1.0,1.0]} ~ ~ ~ 0 0 0 0 1 force @a[tag=g63_roster]\n"+sound("entity.lightning_bolt.thunder","@a[tag=g63_roster]",1,.65))
 # Avoid clipping the giant into a distant mountain, and retain its
 # chunk tickets until the cinematic is done.
 put("end70/rise",get("end70/rise").replace("4096 105 4184","4096 105 4172").strip())
@@ -5162,7 +5162,7 @@ for i,(x,z) in enumerate([(4062,4153),(4130,4154),(4050,4115),(4141,4117),(4073,
     for y in range(84,191,3):
         lx+=rng.choice((-1,0,1));lz+=rng.choice((-1,0,1))
         cmd.append(f"execute in minecraft:the_end run particle minecraft:end_rod {lx} {y} {lz} .3 1.5 .3 0 7 force @a[tag=g63_roster]")
-    cmd.extend([f"execute in minecraft:the_end run particle minecraft:flash {x} 100 {z} 0 0 0 0 1 force @a[tag=g63_roster]",sound("entity.lightning_bolt.thunder","@a[tag=g63_roster]",.85,.7)])
+    cmd.extend([f"execute in minecraft:the_end run particle minecraft:flash{{color:[1.0,1.0,1.0,1.0]}} {x} 100 {z} 0 0 0 0 1 force @a[tag=g63_roster]",sound("entity.lightning_bolt.thunder","@a[tag=g63_roster]",.85,.7)])
     put(f"end72/lightning_{i}",cmd)
 # Meteor tracks are animated in 24 steps, diagonal from high sky to
 # side mountains. Each head has bright fire and a trailing smoke plume.
