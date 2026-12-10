@@ -5247,6 +5247,61 @@ for n in ("finale/return","stop"):
 ft73=get("finale/tick").splitlines()
 ft73.append("execute if score #endready70 glade matches 1 if score #g63_clock glade matches 3592 run function glade:end73/lights_on")
 put("finale/tick",ft73)
+# v2.7.3 B: animate the cinematic creature independently of vanilla AI.
+# NoAI suppresses pathfinding, but the GeckoLib strike trigger is explicitly
+# sent from the server when the cinematic reaches its charge phase.
+p=java/"Hunter.java";j=p.read_text()
+anchor73="  super.tick();"
+assert j.count(anchor73)==1
+j=j.replace(anchor73,anchor73+'''
+  if (getType()==Glade.WORLD_ENDER.get()) {
+   if (level() instanceof ServerLevel) {
+    if (entityTags().contains("g73_strike")) {
+     entityTags().remove("g73_strike");
+     triggerAnim("motion","strike");
+    }
+    setDeltaMovement(0,0,0);
+   }
+   return;
+  }
+''',1)
+p.write_text(j)
+# Deliberate, slow breathing, head scanning, arm motion and tail movement.
+idle73=wave66(wm70,1.0)
+idle73["body"]={"rotation":[[0,0,0],[4,0,2],[0,0,0],[-3,0,-2],[0,0,0]]}
+idle73["neck"]={"rotation":[[0,0,0],[-9,8,0],[0,0,0],[6,-8,0],[0,0,0]]}
+idle73["head"]={"rotation":[[0,0,0],[-8,12,0],[0,0,0],[5,-12,0],[0,0,0]]}
+idle73["jaw"]={"rotation":[[0,0,0],[9,0,0],[0,0,0],[5,0,0],[0,0,0]]}
+strike73={
+    "body":{"rotation":[[0,0,0],[-7,0,0],[5,0,0],[5,0,0],[0,0,0]]},
+    "neck":{"rotation":[[0,0,0],[-12,0,0],[0,0,0],[0,0,0],[0,0,0]]},
+    "head":{"rotation":[[0,0,0],[-12,0,0],[0,0,0],[0,0,0],[0,0,0]]},
+    "jaw":{"rotation":[[0,0,0],[18,0,0],[36,0,0],[36,0,0],[0,0,0]]},
+    "left_arm":{"rotation":[[0,0,0],[-18,0,8],[-10,0,5],[-10,0,5],[0,0,0]]},
+    "right_arm":{"rotation":[[0,0,0],[-18,0,-8],[-10,0,-5],[-10,0,-5],[0,0,0]]}}
+animation66("world_ender",4.0,idle73,wave66(wm70,1.2),strike73,12.0)
+anim73=assets/"geckolib/animations/entity/world_ender.animation.json"
+data73=json.loads(anim73.read_text())
+# Expand idle keyframe timestamps together with the loop duration.
+idleclip73=data73["animations"]["idle"]
+for channels in idleclip73["bones"].values():
+    for channel,keys in channels.items():
+        channels[channel]={str(round(float(t)*2,3)):v for t,v in keys.items()}
+idleclip73["animation_length"]=5.6
+anim73.write_text(json.dumps(data73))
+# Charge trigger precedes the beam so the jaw reaches its firing pose.
+put("end73/strike",["execute in minecraft:the_end run tag @e[type=glade:world_ender,tag=g70_kaiju] add g73_strike"])
+ft73=get("finale/tick").splitlines()
+fire73=next(l for l in ft73 if "run function glade:end70/fire" in l)
+firetick73=int(re.search(r"#g63_clock glade matches (\d+)",fire73)[1])
+ft73.append(f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {firetick73-120} run function glade:end73/strike")
+put("finale/tick",ft73)
+# Preload the complete beam trajectory, not just the creature's body.
+put("end70/awaken",get("end70/awaken").strip()+"\nexecute in minecraft:the_end run forceload add 4080 4064 4111 4127")
+# Stop must remove the cinematic actor as well as the display entities.
+put("stop",[call("end70/world_ender_clear"),*get("stop").splitlines()])
+for n in ("stop","finale/return"):
+    put(n,[*get(n).splitlines(),"execute in minecraft:the_end run forceload remove 4080 4064 4111 4127"])
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
