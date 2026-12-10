@@ -5305,6 +5305,52 @@ for n in ("stop","finale/return"):
 # v2.7.3 release metadata: keep the packaged mod and Gradle version aligned.
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.6.8-alpha","2.7.3-alpha"))
+# v2.7.4: a real luminous voxel beam, independent of display rendering,
+# particle settings, client entity tracking and display transformation NBT.
+# Keep every placed block individually owned by this effect; never overwrite
+# terrain, palace blocks, or the existing light lattice.
+beam74={}
+for i in range(260):
+    t=i/259
+    y=round(193+(96-193)*t)
+    z=round(4140+(4079-4140)*t)
+    for dx in range(-2,3):
+        for dy in range(-1,2):
+            for dz in range(-1,2):
+                if dx*dx+dy*dy+dz*dz>4:continue
+                pos=(4096+dx,y+dy,z+dz)
+                priority=2 if dx==0 and dy==0 and dz==0 else 1
+                beam74[pos]=max(priority,beam74.get(pos,0))
+show74=[];hide74=[]
+for i,((x,y,z),priority) in enumerate(sorted(beam74.items())):
+    block="sea_lantern" if priority==2 else "cyan_stained_glass"
+    key=f"#b74_{i}"
+    show74.append(f"scoreboard players set {key} glade 0")
+    show74.append(f"execute in minecraft:the_end if block {x} {y} {z} air store success score {key} glade run setblock {x} {y} {z} {block}")
+    hide74.append(f"execute in minecraft:the_end if score {key} glade matches 1 if block {x} {y} {z} {block} run setblock {x} {y} {z} air")
+    hide74.append(f"scoreboard players reset {key} glade")
+# Run the cleanup before replacing a prior beam, so a replay cannot lose ownership.
+put("end74/beam_hide",hide74)
+put("end74/beam_show",[call("end74/beam_hide"),*show74])
+# Replace the previous display implementation, while retaining its old cleanup
+# for worlds that may contain display entities from the earlier testing build.
+put("end73/beam_show",[call("end74/beam_show")])
+put("end73/beam_hide",[call("end74/beam_hide"),*get("end73/beam_hide").splitlines()])
+# A clear muzzle flash gives the firing point a visible burst.
+put("end70/fire",[call("end73/beam_show"),
+    "execute in minecraft:the_end run particle minecraft:flash{color:[0.3,0.9,1.0,1.0]} 4096 193 4140 0 0 0 0 3 force @a[tag=g63_roster]",
+    *[l for l in get("end70/fire").splitlines() if l!=call("end73/beam_show")]])
+# Direct visual diagnostics, usable without replaying the entire ceremony.
+put("end74/test_beam",["execute in minecraft:the_end run forceload add 4080 4064 4111 4159",
+    "schedule function glade:end74/beam_show 20t replace"])
+put("end74/clear_beam",[ "schedule clear glade:end74/beam_show",call("end73/beam_hide")])
+# Prevent an outstanding manual test from recreating the beam after stop.
+put("stop",["schedule clear glade:end74/beam_show",*get("stop").splitlines()])
+# Verify the visible core spans the full trajectory.
+assert min(z for x,y,z in beam74)==4078 and max(z for x,y,z in beam74)==4141
+assert sum(v==2 for v in beam74.values())>90
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.3-alpha","2.7.4-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
