@@ -5302,6 +5302,9 @@ put("end70/awaken",get("end70/awaken").strip()+"\nexecute in minecraft:the_end r
 put("stop",[call("end70/world_ender_clear"),*get("stop").splitlines()])
 for n in ("stop","finale/return"):
     put(n,[*get(n).splitlines(),"execute in minecraft:the_end run forceload remove 4080 4064 4111 4127"])
+# v2.7.3 release metadata: keep the packaged mod and Gradle version aligned.
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.6.8-alpha","2.7.3-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
