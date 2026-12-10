@@ -5139,6 +5139,61 @@ for name,(height,color) in glow72.items():
         if mask[q+3]:
             mask[q:q+3]=rgb;base[q:q+3]=rgb
     encode72(maskpath,mask);encode72(basepath,base)
+# v2.7.2 C: apocalypse spectacle. Use visual-only lightning and
+# deterministic meteor trails; avoid actual damage or persistent fire.
+# Move viewers to the side of the palace-to-kaiju beam, facing the reveal.
+# The creature faces north; its front is the negative model Z direction.
+# Use a near reveal point, stable chunk tickets, and a dramatic head rise.
+put("end70/awaken",get("end70/awaken").replace("4096 82 4135 0 -30","4087 82 4135 -14 -25").strip()+"\nexecute in minecraft:the_end run forceload add 4080 4128 4111 4191")
+# The scaled creature's head is around 108 blocks above its origin.
+# Anchor the beam to its final position, with a broad white core and cyan halo.
+beam72=[]
+for i in range(82):
+    t=i/81
+    y=196+(94-196)*t;z=4144+(4079-4144)*t
+    beam72.extend([
+        f"execute in minecraft:the_end run particle minecraft:dust{{color:[0.93,0.99,1.0],scale:3.8}} 4096 {y:.2f} {z:.2f} .65 .65 .65 0 4 force @a[tag=g63_roster]",
+        f"execute in minecraft:the_end run particle minecraft:dust{{color:[0.05,0.65,1.0],scale:4.0}} 4096 {y:.2f} {z:.2f} 2.1 2.1 2.1 0 4 force @a[tag=g63_roster]"])
+put("end70/beam",beam72)
+# Lightning is visual particles along a jagged column, with thunder;
+# avoids fire, damage and conversion of nearby living entities.
+for i,(x,z) in enumerate([(4062,4153),(4130,4154),(4050,4115),(4141,4117),(4073,4182),(4120,4178)]):
+    rng=random.Random(7200+i);lx=x;lz=z;cmd=[]
+    for y in range(84,191,3):
+        lx+=rng.choice((-1,0,1));lz+=rng.choice((-1,0,1))
+        cmd.append(f"execute in minecraft:the_end run particle minecraft:end_rod {lx} {y} {lz} .3 1.5 .3 0 7 force @a[tag=g63_roster]")
+    cmd.extend([f"execute in minecraft:the_end run particle minecraft:flash {x} 100 {z} 0 0 0 0 1 force @a[tag=g63_roster]",sound("entity.lightning_bolt.thunder","@a[tag=g63_roster]",.85,.7)])
+    put(f"end72/lightning_{i}",cmd)
+# Meteor tracks are animated in 24 steps, diagonal from high sky to
+# side mountains. Each head has bright fire and a trailing smoke plume.
+meteor72=[(4047,4163,4065,4148),(4148,4170,4126,4154),(4051,4126,4061,4117),(4140,4110,4122,4090),(4070,4190,4055,4165),(4123,4190,4140,4164)]
+for i,(x,z,X,Z) in enumerate(meteor72):
+    for k in range(24):
+        t=k/23;px=x+(X-x)*t;pz=z+(Z-z)*t;py=205-(205-94)*t
+        put(f"end72/meteor_{i}_{k}",[
+            f"execute in minecraft:the_end run particle minecraft:flame {px:.2f} {py:.2f} {pz:.2f} .65 .65 .65 .025 22 force @a[tag=g63_roster]",
+            f"execute in minecraft:the_end run particle minecraft:lava {px:.2f} {py:.2f} {pz:.2f} .5 .5 .5 0 5 force @a[tag=g63_roster]",
+            f"execute in minecraft:the_end run particle minecraft:large_smoke {px:.2f} {py+4:.2f} {pz:.2f} 1.2 2 1.2 .025 20 force @a[tag=g63_roster]",
+            *([f"execute in minecraft:the_end run particle minecraft:explosion_emitter {X} 94 {Z} 1 1 1 0 4 force @a[tag=g63_roster]",sound("entity.generic.explode","@a[tag=g63_roster]",1,.55)] if k==23 else [])])
+ft72=get("finale/tick").splitlines()
+# 3390 awakening follows the full 60 second post-ceremony pause.
+# Delay the beam and destruction by 260 ticks to give the sky events time.
+for i,l in enumerate(ft72):
+    if any("glade:end70/"+name in l for name in ("fire","beam","impact_","blackout")) or ("if score #endready70 glade matches 1" in l and "glade:finale/return" in l):
+        ft72[i]=re.sub(r"(#g63_clock glade matches )(\d+)(?:\.\.(\d*))?",lambda m:m[1]+str(int(m[2])+260)+(".."+(str(int(m[3])+260) if m[3] else "") if m[3] is not None else ""),l)
+for i in range(6):
+    for t in (3405+i*33,3660+i*31,3990+i*13):
+        ft72.append(f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {t} run function glade:end72/lightning_{i}")
+    for k in range(24):
+        t=3430+i*68+k*2
+        ft72.append(f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {t} run function glade:end72/meteor_{i}_{k}")
+put("finale/tick",ft72)
+# Release all reveal tickets after return, not just the old location.
+put("finale/return",get("finale/return").strip()+"\nexecute in minecraft:the_end run forceload remove 4080 4128 4111 4191")
+# Fix the portal-floor support on replays. Avoid clearing the shaft when
+# the fallback overworld ending is being tested.
+# A fullwidth floor in the viewing lane covers terrain holes.
+# The portal destination remains a scripted gateway, not a vanilla portal.
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
