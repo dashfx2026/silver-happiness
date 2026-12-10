@@ -5351,6 +5351,54 @@ assert min(z for x,y,z in beam74)==4078 and max(z for x,y,z in beam74)==4141
 assert sum(v==2 for v in beam74.values())>90
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.3-alpha","2.7.4-alpha"))
+# v2.7.5: align both visible beam layers to the same muzzle trajectory.
+# The v2.7.4 playtest shows the old start floating above and ahead of the
+# animated snout. Extend into the mouth and lower the muzzle endpoint.
+# This is a screenshot-guided calibration, not a client bone transform.
+muzzle75=(4096,183,4152)
+impact75=(4096,96,4079)
+# Keep the existing block ownership cleanup for upgraded worlds, then
+# install a new trajectory with its own distinct ownership scores.
+beam75={}
+for i in range(280):
+    t=i/279
+    x,y,z=[round(a+(b-a)*t) for a,b in zip(muzzle75,impact75)]
+    for dx in range(-2,3):
+        for dy in range(-1,2):
+            for dz in range(-1,2):
+                if dx*dx+dy*dy+dz*dz>4:continue
+                pos=(x+dx,y+dy,z+dz)
+                priority=2 if dx==0 and dy==0 and dz==0 else 1
+                beam75[pos]=max(priority,beam75.get(pos,0))
+show75=[];hide75=[]
+for i,((x,y,z),priority) in enumerate(sorted(beam75.items())):
+    block="sea_lantern" if priority==2 else "cyan_stained_glass"
+    key=f"#b75_{i}"
+    show75.append(f"scoreboard players set {key} glade 0")
+    show75.append(f"execute in minecraft:the_end if block {x} {y} {z} air store success score {key} glade run setblock {x} {y} {z} {block}")
+    hide75.append(f"execute in minecraft:the_end if score {key} glade matches 1 if block {x} {y} {z} {block} run setblock {x} {y} {z} air")
+    hide75.append(f"scoreboard players reset {key} glade")
+put("end75/beam_hide",hide75)
+put("end74/beam_show",[call("end74/beam_hide"),call("end75/beam_hide"),*show75])
+put("end73/beam_hide",[call("end75/beam_hide"),*get("end73/beam_hide").splitlines()])
+# The old particle path was independently hardcoded and remained floating
+# even when the physical beam was adjusted. Both now share the same points.
+particles75=[]
+for i in range(90):
+    t=i/89
+    x,y,z=[a+(b-a)*t for a,b in zip(muzzle75,impact75)]
+    for color,scale,spread,count in [("0.93,0.99,1.0",3.8,.55,4),("0.05,0.65,1.0",4.0,1.8,4)]:
+        particles75.append(f"execute in minecraft:the_end run particle minecraft:dust{{color:[{color}],scale:{scale}}} {x:.2f} {y:.2f} {z:.2f} {spread} {spread} {spread} 0 {count} force @a[tag=g63_roster]")
+put("end70/beam",particles75)
+put("end70/fire",get("end70/fire").replace("4096 193 4140","4096 183 4152"))
+# Diagnostic marker, relative to the actual actor rather than a camera.
+# The host may use this during the firing pose to verify muzzle calibration.
+put("end75/muzzle_marker",[
+    "execute in minecraft:the_end run particle minecraft:flash{color:[0.3,0.9,1.0,1.0]} 4096 183 4152 0 0 0 0 6 force @a",
+    "execute in minecraft:the_end as @e[type=glade:world_ender,tag=g70_kaiju,limit=1] run data get entity @s Pos"])
+assert muzzle75 in beam75 and impact75 in beam75
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.4-alpha","2.7.5-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
