@@ -426,7 +426,7 @@ jobs:
               check("execute if score #g63_active glade matches 0")
               rcon("scoreboard players set #endready70 glade 1")
               rcon("function glade:finale/start")
-              rcon("scoreboard players set #g63_clock glade 2709")
+              rcon("scoreboard players set #g63_clock glade 4169")
               time.sleep(1)
               check("execute if score #g63_active glade matches 0")
               check("execute if score #endbuild70 glade matches 1")
@@ -463,7 +463,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7-False-Sanctuary-Testing
+          name: THE-GLADE-v2.7.2-Apocalypse-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
