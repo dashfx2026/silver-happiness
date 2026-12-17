@@ -5772,6 +5772,92 @@ assert time78("end70/fire")>trigger78
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.7-alpha","2.7.8-alpha"))
 print("World Ender reveal",awake78,trigger78,fire78,black78,"shift",shift78,"duration",duration78,len(bones78),"bones",sum(len(b["cubes"]) for b in bones78),"cubes")
+# v2.7.9: reliable native scale, rise, reveal and firing fallback.
+# The dedicated-server playtest exposed a normal-size, static creature.
+# Do not depend on a one-shot selector or a one-shot animation packet.
+p=java/"Glade.java";j=p.read_text()
+old79='e.put(WORLD_ENDER.get(),Hunter.stats(100,.01,0,1,1).build());'
+assert j.count(old79)==1
+j=j.replace(old79,'e.put(WORLD_ENDER.get(),Hunter.stats(100,.01,0,1,1).add(Attributes.SCALE,32.0).build());')
+p.write_text(j)
+p=java/"Hunter.java";j=p.read_text()
+anchor79=' @Override public void registerControllers'
+assert j.count(anchor79)==1
+j=j.replace(anchor79,' private static final RawAnimation WORLD_REVEAL79=RawAnimation.begin().thenPlay("reveal");\n'+anchor79)
+old79='state->state.setAndContinue(state.isMoving()?WALK:IDLE)'
+assert j.count(old79)==1
+j=j.replace(old79,'state->state.setAndContinue(getType()==Glade.WORLD_ENDER.get()?WORLD_REVEAL79:(state.isMoving()?WALK:IDLE))')
+# Preserve the established strike trigger as a reliable secondary way to
+# display the fire phase. The new normal reveal does not require any packet.
+old79='   if (level() instanceof ServerLevel) {\n    if (entityTags().contains("g78_reveal"))'
+assert j.count(old79)==1
+j=j.replace(old79,'''   if (level() instanceof ServerLevel) {
+    var worldScale79=getAttribute(Attributes.SCALE);
+    if (worldScale79!=null && worldScale79.getBaseValue()!=32.0) worldScale79.setBaseValue(32.0);
+    setNoGravity(true);
+    if (entityTags().contains("g79_scene") && tickCount<=202) {
+     double progress79=Math.max(0.0,Math.min(1.0,(tickCount-10)/192.0));
+     double smooth79=progress79*progress79*(3.0-2.0*progress79);
+     setPos(4096.0,1.0+88.32*smooth79,4172.0);
+    }
+    if (entityTags().contains("g78_reveal"))''')
+p.write_text(j)
+# Load chunks first, then spawn the entity. The exact summon, inherited
+# scale and movement no longer depend on command selectors during spawning.
+awake_lines79=get("end70/awaken").splitlines()
+summons79=[l for l in awake_lines79 if "run summon glade:world_ender" in l]
+assert len(summons79)==1
+summon79=summons79[0].replace('Tags:["g70_kaiju"]','Tags:["g70_kaiju","g79_scene"]')
+assert "g79_scene" in summon79
+put("end79/spawn",[summon79])
+put("end70/awaken",[
+    *[l for l in awake_lines79 if l!=summons79[0] and "run attribute @s minecraft:scale base set" not in l],
+    "schedule function glade:end79/spawn 10t replace"])
+for n in ("stop","finale/return"):
+    put(n,["schedule clear glade:end79/spawn",*get(n).splitlines()])
+# Physical movement is now native server-side and begins at spawn.
+put("end70/rise",[l for l in get("end70/rise").splitlines() if "run tp @s" not in l])
+ft79=get("finale/tick").splitlines()
+ft79=[l for l in ft79 if "run function glade:end78/reveal" not in l]
+ft79.append(f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {fire78-120} run function glade:end73/strike")
+put("finale/tick",ft79)
+# Match the revealed pose to the fallback strike, so the established
+# animation can take over without snapping wings/halos back to the bind pose.
+def sample79(track,t):
+    if isinstance(track,list):return track
+    keys=sorted((float(k),v) for k,v in track.items())
+    if t<=keys[0][0]:return keys[0][1]
+    if t>=keys[-1][0]:return keys[-1][1]
+    for (a,v),(b,w) in zip(keys,keys[1:]):
+        if a<=t<=b:
+            f=(t-a)/(b-a)
+            return [round(v[k]+(w[k]-v[k])*f,4) for k in range(3)]
+for name,channels in full78.items():
+    if not (name.startswith(("wing_","halo_","shard_")) or name.endswith("_forearm") or name=="root"):continue
+    short78[name]={}
+    for ch,track in channels.items():
+        if isinstance(track,dict):
+            short78[name][ch]={str(round(t/10,4)):sample79(track,shift78+t/10) for t in range(121)}
+        else:short78[name][ch]=track
+# Auto reveal begins after the 10t delayed spawn, 5t sooner than the old
+# packet trigger. Hold initial pose for those 5t to preserve fire timing.
+for b,channels in full78.items():
+    for ch,track in channels.items():
+        if isinstance(track,dict):
+            first=sample79(track,0)
+            channels[ch]={"0.0":first,**{str(round(float(t)+.25,4)):v for t,v in track.items()}}
+anim78["animations"]["reveal"]["animation_length"]=duration78+.25
+anim73.write_text(json.dumps(anim78,separators=(",",":")))
+# Testing status is separate from cinematic state; no world reset needed.
+put("end79/status",[
+    "execute in minecraft:the_end as @e[type=glade:world_ender,limit=1] run attribute @s minecraft:scale base get",
+    "execute in minecraft:the_end as @e[type=glade:world_ender,limit=1] run data get entity @s Pos",
+    "execute in minecraft:the_end as @e[type=glade:world_ender,limit=1] run data get entity @s Tags"])
+assert full78["muzzle_beam"]["scale"]["29.5"]==[1,1,1]
+assert full78["head"]["rotation"]["29.5"]==short78["head"]["rotation"]["6.0"]
+assert ft79.count(f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {fire78-120} run function glade:end73/strike")==1
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.8-alpha","2.7.9-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):

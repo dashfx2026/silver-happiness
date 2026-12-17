@@ -87,7 +87,7 @@ jobs:
                   assert pitch["6.0"][0]>0 and pitch["11.5"][0]<0
                   assert all(pitch[a][0]>=pitch[b][0] for a,b in zip(("7.2","8.5","9.5","10.5"),("8.5","9.5","10.5","11.5")))
               assert strike["jaw"]["rotation"]["11.5"]==[36,0,0]
-              assert "2.7.8" in jars[0].name
+              assert "2.7.9" in jars[0].name
               rig={b["name"]:b for b in world_model["minecraft:geometry"][0]["bones"]}
               assert len([n for n in rig if n.startswith("wing_") and not n.endswith("_tip")])==6
               assert len([n for n in rig if n.startswith("halo_")])==3
@@ -96,10 +96,10 @@ jobs:
               assert all(b.get("parent") in rig for b in rig.values() if "parent" in b)
               reveal=world_anim["reveal"]
               assert not reveal["loop"] and reveal["animation_length"]>=38
-              assert reveal["bones"]["muzzle_beam"]["scale"]["29.25"]==[1,1,1]
-              assert reveal["bones"]["head"]["rotation"]["29.25"]==strike["head"]["rotation"]["6.0"]
-              assert reveal["bones"]["head"]["rotation"]["34.75"]==strike["head"]["rotation"]["11.5"]
-              assert reveal["bones"]["muzzle_beam"]["scale"]["35.25"]==[0,0,0]
+              assert reveal["bones"]["muzzle_beam"]["scale"]["29.5"]==[1,1,1]
+              assert reveal["bones"]["head"]["rotation"]["29.5"]==strike["head"]["rotation"]["6.0"]
+              assert reveal["bones"]["head"]["rotation"]["35.0"]==strike["head"]["rotation"]["11.5"]
+              assert reveal["bones"]["muzzle_beam"]["scale"]["35.5"]==[0,0,0]
               assert all(f"wing_{i}_{side}" in reveal["bones"] and f"wing_{i}_{side}_tip" in reveal["bones"] for i in range(3) for side in ("left","right"))
               assert "data/glade/function/end78/reveal.mcfunction" in files
               for clip in world_anim.values():
@@ -109,8 +109,8 @@ jobs:
                               times=list(map(float,track))
                               assert times==sorted(times) and times[0]>=0 and times[-1]<=clip["animation_length"]
               tick=z.read("data/glade/function/finale/tick.mcfunction").decode()
-              assert tick.count("run function glade:end78/reveal")==1 and "run function glade:end73/strike" not in tick
-              assert "#g63_clock glade matches 3405 run function glade:end78/reveal" in tick
+              assert tick.count("run function glade:end73/strike")==1 and "run function glade:end78/reveal" not in tick
+              assert "#g63_clock glade matches 3870 run function glade:end73/strike" in tick
               assert "#g63_clock glade matches 3990 run function glade:end70/fire" in tick
               print("Verified celestial rig, continuous reveal, beam effects and firing synchronization")
               print("Verified downward-to-upward sweep keyframes and stationary muzzle attachment")
@@ -454,11 +454,23 @@ jobs:
               check("execute in minecraft:the_end if block 4096 80 4101 minecraft:smooth_quartz")
               check("execute in minecraft:the_end if block 4096 106 4114 minecraft:gold_block")
               rcon('execute in minecraft:the_end run summon glade:world_ender 4096 90 4114 {NoAI:1b,NoGravity:1b,Tags:["ci_kaiju"]}')
-              rcon("execute in minecraft:the_end as @e[tag=ci_kaiju] run attribute @s minecraft:scale base set 32")
               check("execute in minecraft:the_end if entity @e[type=glade:world_ender,tag=ci_kaiju]")
               result=rcon("execute in minecraft:the_end as @e[tag=ci_kaiju,limit=1] run attribute @s minecraft:scale base get")
               assert "32" in result,result
               rcon("execute in minecraft:the_end run kill @e[tag=ci_kaiju]")
+              # Test the actual cinematic spawn without a corrective scale command.
+              rcon("function glade:end70/awaken")
+              time.sleep(3)
+              check("execute in minecraft:the_end if entity @e[type=glade:world_ender,tag=g79_scene]")
+              rcon("execute in minecraft:the_end as @e[tag=g79_scene,limit=1] store result score ci_scale glade run attribute @s minecraft:scale get 100")
+              check("execute if score ci_scale glade matches 800..")
+              rcon("execute in minecraft:the_end as @e[tag=g79_scene,limit=1] store result score ci_ascend glade run data get entity @s Pos[1] 100")
+              check("execute if score ci_ascend glade matches 200..")
+              rcon("function glade:end73/strike")
+              time.sleep(0.5)
+              check("execute in minecraft:the_end unless entity @e[tag=g79_scene,tag=g73_strike]")
+              rcon("function glade:end70/world_ender_clear")
+              print("Verified actual cinematic actor scale, autonomous ascent and strike trigger consumption")
               # Test the old fallback independently, then the new timeline.
               rcon("scoreboard players set #endready70 glade 0")
               # Exercise the ceremony scheduler in the headless server.
@@ -507,7 +519,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.8-Celestial-Horror-Testing
+          name: THE-GLADE-v2.7.9-Celestial-Horror-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
