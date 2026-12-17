@@ -99,6 +99,9 @@ jobs:
               assert reveal["bones"]["muzzle_beam"]["scale"]["29.25"]==[1,1,1]
               assert reveal["bones"]["head"]["rotation"]["29.25"]==strike["head"]["rotation"]["6.0"]
               assert reveal["bones"]["head"]["rotation"]["34.75"]==strike["head"]["rotation"]["11.5"]
+              assert reveal["bones"]["muzzle_beam"]["scale"]["35.25"]==[0,0,0]
+              assert all(f"wing_{i}_{side}" in reveal["bones"] and f"wing_{i}_{side}_tip" in reveal["bones"] for i in range(3) for side in ("left","right"))
+              assert "data/glade/function/end78/reveal.mcfunction" in files
               for clip in world_anim.values():
                   for channels in clip["bones"].values():
                       for track in channels.values():
