@@ -87,7 +87,7 @@ jobs:
                   assert pitch["6.0"][0]>0 and pitch["11.5"][0]<0
                   assert all(pitch[a][0]>=pitch[b][0] for a,b in zip(("7.2","8.5","9.5","10.5"),("8.5","9.5","10.5","11.5")))
               assert strike["jaw"]["rotation"]["11.5"]==[36,0,0]
-              assert "2.7.9" in jars[0].name
+              assert "2.7.10" in jars[0].name
               rig={b["name"]:b for b in world_model["minecraft:geometry"][0]["bones"]}
               assert len([n for n in rig if n.startswith("wing_") and not n.endswith("_tip")])==6
               assert len([n for n in rig if n.startswith("halo_")])==3
@@ -98,6 +98,15 @@ jobs:
               assert not reveal["loop"] and reveal["animation_length"]>=38
               assert reveal["bones"]["muzzle_beam"]["scale"]["29.5"]==[1,1,1]
               assert reveal["bones"]["head"]["rotation"]["29.5"]==strike["head"]["rotation"]["6.0"]
+              for name in ("halo_0","halo_1","halo_2","beam_coil_0","beam_coil_1"):
+                  track=reveal["bones"][name]["rotation"]
+                  assert len(track)>600
+                  for t in (0,3,6,9,12):
+                      assert track[str(23.5+t)]==strike[name]["rotation"][str(float(t))]
+                  if name.startswith("halo_"):
+                      seq=[v[2] for v in track.values()]
+                      sign=(1,-1,1)[int(name[-1])]
+                      assert all((b-a)*sign>0 for a,b in zip(seq,seq[1:]))
               assert reveal["bones"]["head"]["rotation"]["35.0"]==strike["head"]["rotation"]["11.5"]
               assert reveal["bones"]["muzzle_beam"]["scale"]["35.5"]==[0,0,0]
               assert all(f"wing_{i}_{side}" in reveal["bones"] and f"wing_{i}_{side}_tip" in reveal["bones"] for i in range(3) for side in ("left","right"))
@@ -519,7 +528,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.9-Celestial-Horror-Testing
+          name: THE-GLADE-v2.7.10-Celestial-Polish-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar

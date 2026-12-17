@@ -5858,6 +5858,93 @@ assert full78["head"]["rotation"]["29.5"]==short78["head"]["rotation"]["6.0"]
 assert ft79.count(f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {fire78-120} run function glade:end73/strike")==1
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.8-alpha","2.7.9-alpha"))
+
+# v2.7.10: continuous celestial motion and material/emissive polish.
+# Preserve all v2.7.9 entity, stage, body/head and beam endpoint logic.
+def motion710(name,t):
+    # Same absolute cinematic clock in reveal and fallback strike.
+    # Unequal counter-rotations, gradual acceleration, drifting tilt.
+    if name.startswith("halo_"):
+        i=int(name[-1]); speed=(56,-41,29)[i]; sign=1 if speed>0 else -1
+        x=(-26,0,26)[i]+(12+i*3)*math.sin(t*(.13+i*.017)+i*.9)
+        y=(15*i)+(-1)**i*(19*math.sin(t*(.095+i*.023)+i*.6))
+        z=speed*t+sign*(.12*t*t+9*math.sin(t*.19+i))
+        return [round(v,4) for v in (x,y,z)]
+    i=int(name[-1]); u=max(0,t-(shift78+.25+5.9))
+    z=(105,-143)[i]*u+(-1)**i*1.7*u*u
+    return [0,0,round(z,4)]
+def motiontrack710(name,start,length):
+    # Include the last key explicitly, including fractional clip lengths.
+    times=sorted(set([round(k*.05,4) for k in range(int(length*20)+1)]+[round(length,4)]))
+    return {str(t):motion710(name,round(t+start,4)) for t in times}
+offset710=shift78+.25
+for name in ("halo_0","halo_1","halo_2","beam_coil_0","beam_coil_1"):
+    full78[name]["rotation"]=motiontrack710(name,0,duration78+.25)
+    short78[name]["rotation"]=motiontrack710(name,offset710,12)
+    for t in (0,3,6,9,12):
+        assert full78[name]["rotation"][str(round(offset710+t,4))]==short78[name]["rotation"][str(float(t))]
+    if name.startswith("halo_"):
+        z=[v[2] for v in full78[name]["rotation"].values()]
+        direction=(1,-1,1)[int(name[-1])]
+        assert all((b-a)*direction>0 for a,b in zip(z,z[1:]))
+anim73.write_text(json.dumps(anim78,separators=(",",":")))
+# Stronger, localized glow and stone/metal surface detail, without
+# requiring global shader settings or changing geometry/UV dimensions.
+oldglow710=sum(glow78[p+3]>0 for p in range(0,len(glow78),4))
+rng710=random.Random(2710)
+materials710={
+ "bone":(215,210,204),"ivory":(240,232,218),"void":(25,23,35),
+ "gold":(177,153,101),"darkgold":(94,82,63)}
+def tile710(name,x,y,shade=1):
+    for v in range(20):
+        for u in range(20):
+            p=((y+v)*512+x+u)*4
+            mask=None
+            if name in materials710:
+                base=materials710[name]
+                # Fine mineral grain and subtle bevel; no wood-like stripes.
+                bevel=1.11 if u==0 or v==0 else .80 if u==19 or v==19 else 1
+                noise=rng710.randrange(-6,7)
+                rgb=tuple(max(0,min(255,round(c*shade*bevel+noise))) for c in base)
+            elif name=="eye":
+                dx=(u-9.5)/9;dy=(v-9.5)/7;d=dx*dx+dy*dy
+                rgb=(19,15,26)
+                if d<=1:rgb=(234,227,214)
+                if d<.59:
+                    rgb=(104,225,255) if d>.30 else (170,249,255)
+                    mask=rgb
+                if abs(dx)<.13 and abs(dy)<.65:rgb=(7,12,23);mask=None
+                if .08<dx<.35 and -.38<dy<-.12:rgb=(250,255,255);mask=rgb
+            else:
+                rgb={"cyan":(125,244,255),"white":(252,255,255),"blue":(71,183,245),"iris":(161,248,255),"pupil":(7,12,23)}[name]
+                if name in ("cyan","blue","iris"):
+                    a=.84+.16*max(0,1-abs(u-9.5)/10)
+                    rgb=tuple(round(c*a) for c in rgb)
+                if name!="pupil":mask=rgb
+            atlas78[p:p+4]=bytes((*rgb,255))
+            glow78[p:p+4]=bytes((*mask,255)) if mask else bytes(4)
+for name,uv in tiles78.items():
+    tile710(name,*uv["uv"])
+# Alternate face UVs bake soft depth into the non-emitting materials.
+# Front remains the original material placement. Never shade beam, core or eye.
+variants710={}
+for i,name in enumerate(materials710):
+    for j,(side,shade) in enumerate((("side",.84),("top",1.06),("bottom",.75))):
+        x=2+i*24;y=74+j*24
+        tile710(name,x,y,shade)
+        variants710[(name,side)]={"uv":[x,y],"uv_size":[20,20]}
+reverse710={tuple(v["uv"]):name for name,v in tiles78.items()}
+for bone in bones78:
+    for cube in bone["cubes"]:
+        for face,v in cube["uv"].items():
+            name=reverse710[tuple(v["uv"])]
+            if name in materials710 and face!="north":
+                cube["uv"][face]=variants710[(name,"top" if face=="up" else "bottom" if face=="down" else "side")]
+geo70.write_text(json.dumps(geometry78,separators=(",",":")))
+encode72(base73,atlas78);encode72(mask73,glow78)
+assert sum(glow78[p+3]>0 for p in range(0,len(glow78),4))>oldglow710
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.9-alpha","2.7.10-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
