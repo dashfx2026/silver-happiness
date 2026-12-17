@@ -66,6 +66,9 @@ jobs:
                           g=model["minecraft:geometry"][0]
                           assert g["description"]["texture_width"]==512,name
                           assert len(g["bones"])>=3,name
+                          assert sum(len(b["cubes"]) for b in g["bones"])>=45,name
+                          assert all(isinstance(c["uv"],dict) for b in g["bones"] for c in b["cubes"]),name
+                          assert f"assets/glade/textures/entity/{name}_glowmask.png" in files,name
                   assert f"assets/glade/textures/entity/{name}.png" in files
               for name in ("register","arm","intro","launch","tick","encounters","angel_spawn","angel_clear","tracker_on","tracker_off"):
                   assert f"data/glade/function/winter/{name}.mcfunction" in files,name
@@ -87,7 +90,7 @@ jobs:
                   assert pitch["6.0"][0]>0 and pitch["11.5"][0]<0
                   assert all(pitch[a][0]>=pitch[b][0] for a,b in zip(("7.2","8.5","9.5","10.5"),("8.5","9.5","10.5","11.5")))
               assert strike["jaw"]["rotation"]["11.5"]==[36,0,0]
-              assert "2.7.10" in jars[0].name
+              assert "2.7.11" in jars[0].name
               rig={b["name"]:b for b in world_model["minecraft:geometry"][0]["bones"]}
               assert len([n for n in rig if n.startswith("wing_") and not n.endswith("_tip")])==6
               assert len([n for n in rig if n.startswith("halo_")])==3
@@ -528,7 +531,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.10-Celestial-Polish-Testing
+          name: THE-GLADE-v2.7.11-Bestiary-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar

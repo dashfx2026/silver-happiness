@@ -5945,6 +5945,219 @@ encode72(base73,atlas78);encode72(mask73,glow78)
 assert sum(glow78[p+3]>0 for p in range(0,len(glow78),4))>oldglow710
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.9-alpha","2.7.10-alpha"))
+
+# v2.7.11: bestiary visual overhaul. No behavior, hitbox, rig or animation changes.
+# Each existing material is mapped to a bespoke texture atlas and every new
+# anatomical detail belongs to its original moving parent bone.
+pal711={
+ "griever":((73,53,49),(175,142,117),(255,48,48),(25,18,24),(96,74,66)),
+ "stalker":((58,69,73),(153,163,157),(240,247,252),(16,25,31),(86,101,108)),
+ "hollow":((75,95,83),(190,194,164),(84,255,84),(20,36,30),(84,107,95)),
+ "krampus":((76,48,36),(215,183,132),(255,118,15),(29,20,26),(151,35,50)),
+ "imp":((166,46,40),(202,151,105),(255,222,51),(36,13,27),(109,39,43)),
+ "frost_revenant":((106,170,202),(221,243,250),(84,204,255),(39,75,113),(91,148,190)),
+ "abyssal_maw":((61,83,78),(190,197,168),(0,230,168),(24,37,38),(120,45,49)),
+ "dread_sovereign":((58,52,77),(204,196,182),(186,84,255),(21,18,32),(110,81,151)),
+ "lurker":((37,86,106),(154,185,204),(51,120,255),(12,28,45),(39,114,144)),
+ "angel":((126,31,54),(215,186,149),(255,33,69),(39,16,34),(157,113,69))}
+style711={"griever":"muscle","stalker":"chitin","hollow":"armor","krampus":"fur",
+ "imp":"muscle","frost_revenant":"ice","abyssal_maw":"scale","dread_sovereign":"armor",
+ "lurker":"scale","angel":"feather"}
+details711={}
+def add711(name,b,o,sz,mat,rot=None):
+    details711.setdefault(name,[]).append((b,list(o),list(sz),mat,rot))
+# Griever: stacked spinal ridges and interlocking ribs around the exposed heart.
+for i in range(5):
+    add711("griever","body",(-1.6,24+i*2.6,5.5),(3.2,2.8,2.5),"bone",(-25,0,0))
+for s in (-1,1):
+    side="left" if s>0 else "right";x=s*12
+    for i in range(4):
+        add711("griever","body",(s*(3.3+i*.65)-.7,24+i*1.5,-7),(1.4,2.7,1.4),"bone",(0,0,s*(35+i*7)))
+    for i in range(3):
+        add711("griever",side+"_arm_fist",(x-3+i*2,7,-4.7),(1.5,4,1.4),"bone",(10,0,0))
+    add711("griever","head",(s*2.4-.9,36,-8.4),(1.8,.9,1.4),"plate",(0,0,s*14))
+    add711("griever","head",(s*2.1-.55,32,-9.2),(1.1,2.4,1.1),"bone",(15,0,s*12))
+# Stalker: insect carapace, sunken compound eyes, hooked mandibles.
+for i in range(5):
+    add711("stalker","body",(-2.5,24+i*1.5,2.8),(5,1.3,1.3),"plate",(0,0,0))
+for s in (-1,1):
+    side="left" if s>0 else "right"
+    for i in range(4):
+        add711("stalker","body",(s*2.7-.45,24+i*2,-3.1),(.9,2.1,1.4),"bone",(0,0,s*30))
+    add711("stalker","head",(s*2-.5,42,-5.4),(1,1,1),"glow")
+    add711("stalker","head",(s*2.2-.5,39.2,-5.5),(1,3.2,1.3),"bone",(15,0,-s*26))
+    add711("stalker","head",(s*1.4-.4,38.5,-6.4),(.8,1.7,1),"bone",(32,0,-s*20))
+    for i in range(3):
+        add711("stalker",side+"_arm_forearm",(s*5-.6,12+i*2.2,-1.8),(1.2,1.7,1.1),"plate",(0,0,s*20))
+# Hollow: ruined plated knight, chain-mail underlayers, hammered studs, fractured visor.
+for s in (-1,1):
+    side="left" if s>0 else "right";x=s*9
+    for i in range(4):
+        add711("hollow","body",(s*4-.65,22+i*1.7,-5.5),(1.3,1.1,.8),"trim",(0,0,s*18))
+        add711("hollow",side+"_arm",(x-2+i*1.2,26,-4.4),(.65,.65,.85),"trim")
+    for i in range(3):
+        add711("hollow",side+"_leg",(s*4-2+i*1.5,10,-4.4),(.8,2,.65),"trim")
+    add711("hollow","head",(s*2.7-.45,35,-5.1),(.9,2.6,1.1),"trim",(0,0,s*19))
+for x in (-2,-1,0,1):
+    add711("hollow","head",(x,32,-4.7),(.65,.75,1),"bone")
+# Krampus: coarse fur silhouette, muzzle teeth, weathered harness and bells.
+for s in (-1,1):
+    side="left" if s>0 else "right"
+    for i in range(5):
+        add711("krampus","body",(s*(2+i*.75)-.65,31+i*.9,-5.3),(1.3,4,2),"skin",(12,0,s*(17+i*5)))
+    for i in range(3):
+        add711("krampus",side+"_arm",(s*8-.65,26+i*1.8,-3.1),(1.3,3,1.5),"skin",(10,0,s*18))
+    add711("krampus","head",(s*1.8-.45,39,-10.9),(.9,1.7,1),"bone",(10,0,s*8))
+    add711("krampus","body",(s*3.2-.6,29,-4.6),(1.2,8,.8),"trim",(0,0,s*11))
+    add711("krampus","body",(s*3.4-.7,28,-5.1),(1.4,1.7,1.5),"trim")
+for i in range(4):
+    add711("krampus","body",(-4,30+i*2.1,10.2),(8,.65,.8),"trim")
+# Imp: little hooked horns already articulated; add cheek spines, needle teeth and wing ribs.
+for s in (-1,1):
+    side="left" if s>0 else "right"
+    for i in range(3):
+        add711("imp","head",(s*(2.8+i*.25)-.35,15.5+i*1.2,-5.5),(.7,1.5,1.3),"bone",(0,0,s*32))
+        add711("imp",side+"_wing",(s*(4+i*1.55)-.3,9.8+i*.65,2.6),(.6,4-i*.45,1),"trim",(0,0,s*24))
+    add711("imp",side+"_ear",(s*6-.7,19.6,-2.9),(1.4,1.2,.65),"shadow",(0,0,s*25))
+for x in (-1.5,-.5,.5,1.5):
+    add711("imp","head",(x-.3,15.4,-7.8),(.6,1.4,.7),"bone",(10,0,0))
+for i in range(3):
+    add711("imp","body",(-.6,11+i*1.6,2.7),(1.2,1.8,1.4),"bone",(-25,0,0))
+# Revenant: angular frost crystals along mane and five jointed tails.
+for s in (-1,1):
+    side="left" if s>0 else "right"
+    for i in range(5):
+        add711("frost_revenant","body",(s*(3.5-i*.4)-.65,17+i*.65,-8+i*1.5),(1.3,3.6,1.4),"trim",(18,0,s*(18+i*7)))
+    add711("frost_revenant","head",(s*3-.6,24,-15.5),(1.2,2,1.5),"glow",(0,0,s*14))
+    add711("frost_revenant",side+"_ear",(s*2.5-.65,27,-12.2),(1.3,2.8,.7),"trim")
+for i in range(5):
+    x=(i-2)*1.8
+    for j in range(3):
+        add711("frost_revenant",f"tail_{i}_mid",(x-.65,17.5,16+j*2.2),(1.3,2.8,1.3),"trim",(-28,0,(i-2)*9))
+    add711("frost_revenant",f"tail_{i}_tip",(x-.55,16.8,26),(1.1,2.4,1.5),"glow",(-32,0,0))
+# Maw: jagged upper teeth, overlapping dorsal osteoderms, articulated tail spikes.
+for z in range(-34,-21,3):
+    for s in (-1,1):
+        add711("abyssal_maw","head",(s*(3.2+(z+34)*.08)-.45,7.2,z),(.9,2.5,1.2),"bone",(15,0,s*7))
+for z in range(-10,12,3):
+    for s in (-1,1):
+        add711("abyssal_maw","body",(s*2.5-.9,12.7,z),(1.8,2.8,2.1),"plate",(-22,0,s*22))
+for i,(z,w) in enumerate(((12,7),(21,5),(30,3.5),(38,1.5))):
+    for j in range(2):
+        add711("abyssal_maw",f"tail_{i}",(-.55,9+w*.5,z+1+j*3),(1.1,2.2-i*.3,1.7),"bone",(-25,0,0))
+# Sovereign: miniature fractured orbit around relic, ritual crown teeth and fingers.
+for j in range(12):
+    if j in (2,8):continue
+    a=j*math.pi/6
+    add711("dread_sovereign","relic",(4.5*math.cos(a)-.6,14+4.5*math.sin(a)-.4,-1.3),(1.2,.8,1),"trim",(0,0,math.degrees(a)+90))
+for i,x in enumerate((-9,0,9)):
+    y=31+(4 if i==1 else 0)
+    for s in (-1,1):
+        add711("dread_sovereign",f"head_{i}",(x+s*2-.4,y+6,-3),(.8,3.5,1),"trim",(0,0,s*28))
+    for j in range(3):
+        add711("dread_sovereign",f"head_{i}",(x-1+j*.75,y+.6,-3.1),(.5,.8,.7),"bone")
+# Lurker: bioluminescent gills, spine barbs, lantern-like face and fin rays.
+for s in (-1,1):
+    side="left" if s>0 else "right"
+    for i in range(5):
+        add711("lurker","body",(s*4-.4,10,-6+i*2.5),(.8,3.5,1),"glow",(18,0,0))
+    for i in range(4):
+        add711("lurker",side+"_fin",(s*(4+i*1.6)-.35,9.6,-3+i*.65),(.7,.8,5-i*.6),"trim")
+    add711("lurker","head",(s*4.7-.5,15,-17),(1,2.8,2),"bone",(0,0,s*30))
+for x in (-2.5,-1,1,2.5):
+    add711("lurker","head",(x-.4,7.5,-18.7),(.8,2.6,1),"bone",(15,0,0))
+for i,z in enumerate((9,18,27,35)):
+    for j in range(2):
+        add711("lurker",f"tail_{i}",(-.55,13-i*.65,z+j*3+1),(1.1,2.5-i*.35,1.5),"trim",(-30,0,0))
+# Fallen angel: many eyes along feather vanes, broken halo, skeletal mask.
+for s in (-1,1):
+    side="left" if s>0 else "right"
+    for j in range(5):
+        x=s*(6+j*2)
+        add711("angel",side+"_wing",(x-.45,23+j*.8,3.4),(.9,2.3,1.1),"trim",(0,0,s*(12+j*4)))
+        add711("angel",side+"_wing",(x-.65,26+j*.35,2.9),(1.3,1.15,.8),"eye",(0,0,s*15))
+    for j in range(5):
+        x=s*(17+j*1.7)
+        add711("angel",side+"_wing_outer",(x-.45,17+j*1.2,4.1),(.9,6-j*.65,.8),"bone",(8,0,s*(18+j*4)))
+        if j%2==0:add711("angel",side+"_wing_outer",(x-.65,24-j*.4,3.7),(1.3,1.2,.8),"eye")
+    add711("angel","head",(s*2-.45,33,-3.7),(.9,2.6,1),"bone",(0,0,s*18))
+for j in range(6):
+    a=j*math.pi/3
+    add711("angel","halo",(math.cos(a)*5-.35,43.8,math.sin(a)*5-.35),(.7,1.9,.7),"glow",(0,0,0))
+# Per-face atlas: distinct material textures, baked light, and localized emission.
+# Tile variants keep repeated body segments from looking stamped.
+for name,parts in material70.items():
+    path=assets/f"geckolib/models/entity/{name}.geo.json"
+    model=json.loads(path.read_text());bones=model["minecraft:geometry"][0]["bones"]
+    byname={b["name"]:b for b in bones}
+    original=sum(len(b["cubes"]) for b in bones)
+    palette=dict(zip(("skin","bone","glow","shadow","plate"),pal711[name]))
+    palette["trim"]=tuple(round(a*.65+b*.35) for a,b in zip(palette["bone"],palette["glow"]))
+    palette["eye"]=palette["glow"]
+    atlas=bytearray(512*512*4);mask=bytearray(len(atlas));tiles={}
+    for k,(mat,base) in enumerate(palette.items()):
+        for shadeidx,shade in enumerate((1.0,.83,1.10,.70)):
+            for var in range(3):
+                idx=k*12+shadeidx*3+var
+                tx=(idx%16)*32;ty=(idx//16)*32
+                tiles[(mat,shadeidx,var)]={"uv":[tx+1,ty+1],"uv_size":[30,30]}
+                rng=random.Random(f"bestiary711-{name}-{mat}-{shadeidx}-{var}")
+                for v in range(32):
+                    for u in range(32):
+                        x=u-1;y=v-1
+                        mineral=math.sin(x*.31+y*.19+var)*3 + math.sin(y*.83-x*.19)*2
+                        d=0;em=None
+                        if mat=="glow":
+                            q=max(0,1-abs(x-14.5)/16)
+                            col=tuple(round(c*(.76+.24*q)+(255-c)*.50*q*q) for c in base)
+                            em=col
+                        elif mat=="eye":
+                            dx=(x-14.5)/14;dy=(y-14.5)/9
+                            r=dx*dx+dy*dy
+                            col=(20,16,26) if r>1 else palette["bone"]
+                            if r<.52:
+                                col=base;em=base
+                            if abs(dx)<.12 and r<.45:col=(9,7,14);em=None
+                            if .12<dx<.35 and -.40<dy<-.15:col=(255,255,255);em=col
+                        else:
+                            if mat in ("plate","trim"):
+                                d+=13 if x in (0,1,28,29) or y in (0,1,28,29) else 0
+                                d-=15 if x in (3,26) or y in (3,26) else 0
+                                if (x-5)**2+(y-5)**2<3 or (x-24)**2+(y-24)**2<3:d+=25
+                                if (x+2*y+var*7)%31==0:d-=18
+                            elif mat=="bone":
+                                d+=11*math.sin(x*.25)+5*math.sin(y*.38)
+                                if (x+y//3+var*5)%23==0:d-=17
+                            elif mat=="skin":
+                                style=style711[name]
+                                if style=="fur":d+=12*math.sin(x*1.5+y*.2)+5*math.sin(x*.4-y*.5)
+                                elif style in ("scale","chitin"):d+=13 if (y%6==0 or (x+3*(y//6))%8==0) else -3
+                                elif style=="ice":d+=12*math.sin((x+y)*.29)+8*math.cos((x-y)*.17)
+                                elif style=="feather":d+=9*math.sin(x*.8)+8*math.sin((x-y)*.22)
+                                else:d+=10*math.sin(x*.65+y*.12)+5*math.cos(x*.2-y*.6)
+                            col=tuple(max(0,min(255,round(c*shade+d+mineral+rng.randrange(-4,5)))) for c in base)
+                        pos=((ty+v)*512+tx+u)*4
+                        atlas[pos:pos+4]=bytes((*col,255))
+                        if em:mask[pos:pos+4]=bytes((*em,255))
+    def uv711(mat,var):
+        return {face:dict(tiles[(mat,si,var)]) for face,si in (("north",0),("south",1),("east",1),("west",1),("up",2),("down",3))}
+    for bone,part in zip(bones,parts):
+        assert bone["name"]==part[0] and len(bone["cubes"])==len(part[3]),name
+        for i,(cube,(_,_,mat)) in enumerate(zip(bone["cubes"],part[3])):
+            cube["uv"]=uv711(mat,i%3)
+    for i,(b,o,sz,mat,rot) in enumerate(details711[name]):
+        assert b in byname and min(sz)>0,(name,b)
+        cube={"origin":o,"size":sz,"uv":uv711(mat,i%3)}
+        if rot:cube.update(rotation=rot,pivot=[round(o[k]+sz[k]/2,4) for k in range(3)])
+        byname[b]["cubes"].append(cube)
+    assert sum(len(b["cubes"]) for b in bones)==original+len(details711[name])
+    assert len(details711[name])>=20,(name,len(details711[name]))
+    path.write_text(json.dumps(model,separators=(",",":")))
+    encode72(assets/f"textures/entity/{name}.png",atlas)
+    encode72(assets/f"textures/entity/{name}_glowmask.png",mask)
+    print("Bestiary polish",name,original,"->",original+len(details711[name]),"cubes")
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.10-alpha","2.7.11-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
