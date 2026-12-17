@@ -5485,6 +5485,293 @@ assert attack77["head"]["rotation"]["6.0"][0]>0
 assert attack77["head"]["rotation"]["11.5"][0]<0
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.6-alpha","2.7.7-alpha"))
+# v2.7.8: THE WORLD ENDER — an original levitating celestial horror.
+# Preserve the tested head/neck hierarchy, muzzle pivot and firing pitch.
+# Build a fresh atlas and rig entirely from original procedural geometry.
+atlas78=bytearray(512*512*4); glow78=bytearray(len(atlas78))
+palette78={
+ "bone":(216,209,194),"ivory":(241,230,204),"void":(23,19,31),
+ "gold":(163,138,83),"darkgold":(83,69,52),"cyan":(80,229,255),
+ "white":(240,252,255),"blue":(24,111,170),"eye":(216,209,194),
+ "iris":(80,229,255),"pupil":(7,12,23)}
+rng78=random.Random(278)
+tiles78={}
+for i,(name,rgb) in enumerate(palette78.items()):
+    x=(i%8)*24+2;y=(i//8)*24+2
+    for v in range(20):
+        for u in range(20):
+            noise=rng78.randrange(-10,11) if name in ("bone","ivory","gold","darkgold","void") else 0
+            shade=0.83 if u in (0,19) or v in (0,19) else 1.0
+            color=tuple(max(0,min(255,int(c*shade+noise))) for c in rgb)
+            if name=="eye":
+                dx=(u-9.5)/9;dy=(v-9.5)/7
+                d=dx*dx+dy*dy
+                color=(19,15,26) if d>1 else (226,215,193)
+                if d<.42:color=(80,229,255)
+                if abs(dx)<.13 and abs(dy)<.65:color=(7,12,23)
+            if name=="gold" and (u+v)%9==0:color=(212,176,105)
+            p=((y+v)*512+x+u)*4
+            atlas78[p:p+4]=bytes((*color,255))
+            if name in ("cyan","white","blue","iris") or (name=="eye" and color==(80,229,255)):
+                glow78[p:p+4]=bytes((*color,255))
+    tiles78[name]={"uv":[x,y],"uv_size":[20,20]}
+def cube78(o,sz,mat="bone",rot=None,pivot=None,face=None):
+    uv={side:dict(tiles78[mat]) for side in ("north","south","east","west","up","down")}
+    if face:uv["north"]=dict(tiles78[face])
+    c={"origin":list(o),"size":list(sz),"uv":uv}
+    if rot is not None:c.update(rotation=list(rot),pivot=list(pivot or [o[i]+sz[i]/2 for i in range(3)]))
+    return c
+bones78=[]
+def bone78(name,pivot,parent=None,cubes=()):
+    b={"name":name,"pivot":list(pivot),"cubes":list(cubes)}
+    if parent:b["parent"]=parent
+    bones78.append(b);return b
+bone78("root",[0,0,0])
+body78=bone78("body",[0,25,0],"root",[
+ cube78([-5,19,-3],[10,20,9],"void"),cube78([-7,35,-4],[14,10,9],"bone"),
+ cube78([-4,17,-4],[8,16,8],"darkgold"),cube78([-3,26,-6],[6,9,2],"cyan"),
+ cube78([-2,28,-7],[4,5,2],"white"),cube78([-5,39,-5],[10,4,2],"gold")])
+# Separate exposed ribs and floating fragments; absolutely no feet or legs.
+for i in range(6):
+    y=23+i*3.2;w=3.5+i*.65
+    for sign in (-1,1):
+        x=sign*(w/2+2)
+        body78["cubes"].append(cube78([x-1.1,y,-6],[2.2,4.5,2],"ivory",[0,0,sign*(25+i*2)]))
+        body78["cubes"].append(cube78([x-1,y+1,-5.5],[2,1,5],"bone",[0,sign*24,0]))
+for i in range(7):
+    angle=i*2*math.pi/7;x=math.cos(angle)*(8+(i%2)*2);z=math.sin(angle)*5
+    y=18-i*.7;length=8+i%3*3
+    bone78(f"shard_{i}",[x,y,z],"root",[
+        cube78([x-1.4,y-length,z-1.2],[2.8,length,2.4],"bone",[0,0,(-1)**i*14]),
+        cube78([x-.5,y-length-2,z-.5],[1,4,1],"gold")])
+# Shoulder armor, long hanging forearms and pointed fingers.
+for side,sg in (("left",1),("right",-1)):
+    x=sg*8
+    bone78(side+"_arm",[x,40,0],"body",[cube78([x-2,31,-2],[4,10,4],"bone"),cube78([x-3,38,-3],[6,4,6],"gold")])
+    hand=bone78(side+"_forearm",[x,31,0],side+"_arm",[
+        cube78([x-1.3,18,-1.7],[2.6,13,3.4],"void"),cube78([x-1.8,17,-2],[3.6,4,4],"ivory")])
+    for j in range(4):
+        fx=x-1.5+j
+        hand["cubes"].append(cube78([fx,11+j%2, -2],[.7,7-j%2,1.1],"bone",[0,0,sg*(j-1.5)*8]))
+# The preserved pitch axes and muzzle location are the same as v2.7.7.
+bone78("neck",[0,45,0],"body",[cube78([-4,43,-4],[8,10,8],"void"),cube78([-5,47,-5],[10,4,10],"gold")])
+head78=bone78("head",[0,53,-4],"neck",[
+ cube78([-5,50,-11],[10,9,8],"void"),cube78([-5,55,-13],[10,5,5],"ivory"),
+ cube78([-6,51,-10],[2,7,6],"bone"),cube78([4,51,-10],[2,7,6],"bone"),
+ cube78([-4,51,-14],[8,5,1],"void"),cube78([-2,52,-15],[4,2,1],"cyan"),
+ cube78([-1,52.5,-15.4],[2,1,1],"white"),cube78([-2,57,-13],[4,2,1],"eye")])
+# A splitting four-part face, with dark socket behind the original mouth.
+for name,p,o,sz,rot in [
+ ("face_left",[-4,53,-13],[-6,50,-15],[3,7,2],[0,0,-18]),
+ ("face_right",[4,53,-13],[3,50,-15],[3,7,2],[0,0,18]),
+ ("face_crown",[0,57,-13],[-3,55,-15],[6,3,2],[0,0,0]),
+ ("jaw",[0,52,-5],[-4,49,-16],[8,3,3],[0,0,0])]:
+    bone78(name,p,"head",[cube78(o,sz,"ivory",rot),cube78([o[0]+.4,o[1]+.4,o[2]-.15],[max(.5,sz[0]-.8),.65,.5],"gold")])
+# Three wing pairs. Independent proximal and distal sections; each has
+# overlapping tapered-feather silhouettes with ocular sockets and gilded edges.
+wingnames78=[]
+for tier,(y,spread,slope) in enumerate(((46,28,0.70),(35,36,.13),(24,27,-.55))):
+    for side,sg in (("left",1),("right",-1)):
+        name=f"wing_{tier}_{side}";wingnames78.append((name,tier,sg))
+        x=sg*6;z=4+tier*2;mid=x+sg*spread*.54;my=y+slope*spread*.54
+        pwing=bone78(name,[x,y,z],"body",[
+            cube78([min(x,mid),y-1.8,z],[abs(mid-x),3.6,4],"gold",[0,0,sg*math.degrees(math.atan(slope))],[x,y,z]),
+            cube78([x-2,y-2,z-1],[4,4,5],"bone")])
+        tip=f"{name}_tip"
+        twing=bone78(tip,[mid,my,z],name,[cube78([min(mid,x+sg*spread),my-1.3,z],[spread*.46,2.6,3],"ivory",[0,0,sg*math.degrees(math.atan(slope))],[mid,my,z])])
+        for j in range(11):
+            q=j/10;fx=x+sg*(3+q*(spread-3));fy=y+slope*(3+q*(spread-3))
+            length=(9+8*math.sin(math.pi*q))*(1-.1*tier);width=2.8-1.2*q
+            angle=sg*(20+33*q+10*tier)
+            dest=pwing if q<.52 else twing
+            for k,(w,h,zz,material) in enumerate(((width,length,z-1,"void"),(width*.76,length*.87,z-1.25,"bone"),(width*.30,length*.72,z-1.45,"gold"))):
+                dest["cubes"].append(cube78([fx-w/2,fy-h,zz],[w,h,1.0 if k==0 else .65],material,[0,0,angle],[fx,fy,z]))
+            if j%2==0:
+                dest["cubes"].append(cube78([fx-1.35,fy-3,z-2],[2.7,2.15,1.2],"void",[0,0,angle],[fx,fy,z],"eye"))
+# Broken multi-eyed halos. Each segment is tangible original voxel geometry;
+# their independent rotation/tilt is baked into the cinematic, never a repeat.
+for i,(rad,y,z) in enumerate(((14,57,3),(20,46,11),(26,37,16))):
+    ring=bone78(f"halo_{i}",[0,y,z],"body")
+    for j in range(24):
+        if j in ((3+i)%24,(12+i*2)%24):continue
+        a=2*math.pi*j/24;cx=rad*math.cos(a);cy=y+rad*math.sin(a)
+        seg=2*math.pi*rad/24*.92
+        ring["cubes"].append(cube78([cx-seg/2,cy-1,z-.8],[seg,2,1.6],"gold",[0,0,math.degrees(a)+90]))
+        if j%3==0:
+            ring["cubes"].append(cube78([cx-1.65,cy-1.2,z-1.6],[3.3,2.4,1.2],"darkgold",face="eye"))
+        elif j%2==0:
+            ring["cubes"].append(cube78([cx-.7,cy-.6,z-1.35],[1.4,1.2,.8],"cyan"))
+# Solid luminous core (overlapping rotated cross-sections, not thin stripes).
+# Preserve the exact mouth anchor, forward axis and 74-unit reach.
+m78=[0,53,-15]
+beam78=bone78("muzzle_beam",m78,"head")
+beam78["rotation"]=[0,0,0]
+for ang in (0,45,90,135):
+    beam78["cubes"].append(cube78([-1.25,51.75,-89],[2.5,2.5,74],"white",[0,0,ang],m78))
+# A larger flared muzzle, separate cyan energy sheaths and faceted collars.
+for j in range(4):
+    radius=2.3+j*.55
+    for ang in (0,45):
+        beam78["cubes"].append(cube78([-radius/2,53-radius/2,-16-j*1.5],[radius,radius,1.4],"cyan",[0,0,ang],[0,53,-16-j*1.5]))
+# Helical energy is actual head-local geometry. Two independently animated
+# patterns sit outside the core, with visible gaps and varied segment lengths.
+for k in range(2):
+    coil=bone78(f"beam_coil_{k}",m78,"muzzle_beam")
+    for j in range(44):
+        t=j/43;a=math.pi*2*(t*3.5+k*.5)
+        x=math.cos(a)*(2.4+k*.9+.7*t);y=53+math.sin(a)*(2.4+k*.9+.7*t);z=-17-70*t
+        coil["cubes"].append(cube78([x-.36,y-.36,z-1.4],[.72,.72,2.8],"cyan" if k==0 else "blue",[0,0,math.degrees(a)]))
+# Moving cylindrical wavefronts and a compact muzzle flash, independent of
+# shaders and still attached to the same animated mouth.
+for i in range(3):
+    b=bone78(f"beam_wave_{i}",m78,"muzzle_beam")
+    for j in range(12):
+        a=j*math.pi/6;x=math.cos(a)*3.5;y=53+math.sin(a)*3.5
+        b["cubes"].append(cube78([x-.95,y-.5,-16],[1.9,1,.8],"cyan",[0,0,math.degrees(a)+90]))
+charge78=bone78("charge_core",m78,"head")
+for a in (0,45,90,135):
+    charge78["cubes"].append(cube78([-2.4,50.6,-16.3],[4.8,4.8,2.6],"white",[0,0,a],m78))
+geometry78={"format_version":"1.12.0","minecraft:geometry":[{"description":{
+ "identifier":"geometry.world_ender","texture_width":512,"texture_height":512,
+ "visible_bounds_width":240,"visible_bounds_height":240,"visible_bounds_offset":[0,2,0]},"bones":bones78}]}
+geo70.write_text(json.dumps(geometry78,separators=(",",":")))
+encode72(base73,atlas78);encode72(mask73,glow78)
+# Sample eased piecewise tracks at 10 Hz for continuous motion without
+# snapping. Each path is authored once and progresses through unique poses.
+def eased78(keys):
+    keys=[(float(t),list(v)) for t,v in keys]
+    result={}
+    for (a,v),(b,w) in zip(keys,keys[1:]):
+        steps=max(1,math.ceil((b-a)*10))
+        for j in range(steps):
+            f=j/steps;s=f*f*(3-2*f);t=round(a+(b-a)*f,4)
+            result[str(t)]=[round(v[k]+(w[k]-v[k])*s,4) for k in range(3)]
+    result[str(keys[-1][0])]=keys[-1][1]
+    return result
+def rot78(clip,b,keys):clip.setdefault(b,{})["rotation"]=eased78(keys)
+def channel78(clip,b,channel,keys):clip.setdefault(b,{})[channel]=eased78(keys)
+def scalar78(clip,b,keys):channel78(clip,b,"scale",[(t,[v,v,v]) for t,v in keys])
+# Use the actual generated clock; the old strike is not triggered again.
+ft78=get("finale/tick").splitlines()
+def time78(name):
+    l=next(l for l in ft78 if f"run function glade:{name}" in l)
+    return int(re.search(r"#g63_clock glade matches (\d+)",l)[1])
+awake78=time78("end70/awaken");fire78=time78("end70/fire");black78=time78("end70/blackout")
+trigger78=awake78+15;shift78=(fire78-trigger78)/20-6
+duration78=max((black78-trigger78)/20+3,shift78+12)
+ft78=[l for l in ft78 if "run function glade:end73/strike" not in l]
+ft78.append(f"execute if score #endready70 glade matches 1 if score #g63_clock glade matches {trigger78} run function glade:end78/reveal")
+put("finale/tick",ft78)
+put("end78/reveal",["execute in minecraft:the_end run tag @e[type=glade:world_ender,tag=g70_kaiju] add g78_reveal"])
+# Use an explicit second trigger for the uninterrupted reveal; keep the
+# established 12s strike as a convenient independent beam test.
+p=java/"Hunter.java";j=p.read_text()
+anchor78='    if (entityTags().contains("g73_strike")) {'
+assert j.count(anchor78)==1
+j=j.replace(anchor78,'    if (entityTags().contains("g78_reveal")) {\n     entityTags().remove("g78_reveal");\n     triggerAnim("motion","reveal");\n    }\n'+anchor78)
+assert j.count('.triggerableAnim("strike",ATTACK)')==1
+j=j.replace('.triggerableAnim("strike",ATTACK)','.triggerableAnim("strike",ATTACK).triggerableAnim("reveal",RawAnimation.begin().thenPlay("reveal"))')
+p.write_text(j)
+# Smoothly ease physical ascent to the original final elevation, in one
+# continuous path rather than changing direction/repeating movement.
+rise78=next(l for l in ft78 if "run function glade:end70/rise" in l)
+lo78,hi78=map(int,re.search(r"matches (\d+)\.\.(\d+)",rise78).groups())
+oldrise78=get("end70/rise").splitlines()
+risecommands78=[]
+for t in range(lo78,hi78+1):
+    f=(t-lo78+1)/(hi78-lo78+1);f=f*f*(3-2*f)
+    y=1+.46*(hi78-lo78+1)*f
+    risecommands78.append(f"execute if score #g63_clock glade matches {t} in minecraft:the_end as @e[tag=g70_kaiju] run tp @s 4096 {y:.4f} 4172 180 0")
+put("end70/rise",risecommands78+[l for l in oldrise78 if "run tp @s" not in l])
+# A static idle pose is intentionally non-cyclic. No repeated wing beats
+# or idle head sweep; the unique reveal carries the movement.
+idle78={"muzzle_beam":{"scale":[0,0,0]},"charge_core":{"scale":[0,0,0]}}
+for i in range(3):idle78[f"halo_{i}"]={"rotation":[(i-1)*26,i*15,0]}
+short78=json.loads(json.dumps(a76["attack"]["bones"]))
+# Add face opening, moving beam rings, spiraling energy and nonrepeating
+# emission thickness whilst preserving mouth origin and pitch.
+def firevisual78(clip,offset=0):
+    def ts(keys):return [(round(t+offset,4),v) for t,v in keys]
+    for name,sg in (("face_left",1),("face_right",-1)):
+        rot78(clip,name,ts([(0,[0,0,0]),(3,[0,0,0]),(5.6,[0,sg*38,sg*18]),(11.5,[0,sg*38,sg*18]),(12,[0,0,0])]))
+    rot78(clip,"face_crown",ts([(0,[0,0,0]),(3,[0,0,0]),(5.6,[-42,0,0]),(11.5,[-42,0,0]),(12,[0,0,0])]))
+    scalar78(clip,"charge_core",ts([(0,0),(2.4,0),(3.8,.3),(5.3,.85),(5.9,1.18),(6,.75),(11.5,.6),(11.6,0),(12,0)]))
+    # Scale only cross-section in firing phase, not length. Keep initial
+    # visible key at 6.0 and final at 12.0 for the direct test.
+    channel78(clip,"muzzle_beam","scale",ts([(0,[0,0,0]),(5.9,[0,0,0]),(6,[1,1,1]),(6.65,[1.24,1.24,1]),(7.45,[.96,.96,1]),(8.35,[1.12,1.12,1]),(9.55,[.92,.92,1]),(10.8,[1.18,1.18,1]),(11.5,[1,1,1]),(11.6,[0,0,0]),(12,[0,0,0])]))
+    for k in range(2):
+        rot78(clip,f"beam_coil_{k}",ts([(0,[0,0,0]),(5.9,[0,0,0]),(7.3,[0,0,(-1)**k*92]),(9.3,[0,0,(-1)**k*212]),(11.6,[0,0,(-1)**k*410]),(12,[0,0,(-1)**k*430])]))
+    for i in range(3):
+        begin=6+i*.67;finish=min(11.5,begin+2.7)
+        channel78(clip,f"beam_wave_{i}","position",ts([(0,[0,0,0]),(begin,[0,0,0]),(finish,[0,0,-68]),(12,[0,0,-68])]))
+        scalar78(clip,f"beam_wave_{i}",ts([(0,0),(begin,0),(begin+.2,1.1),(finish-.2,1.5),(finish,0),(12,0)]))
+firevisual78(short78)
+# The full scene starts folded, gradually unfolds with staggered wing timing,
+# then enters the *same* strike keyframes already approved by the user.
+full78={}
+for b,channels in short78.items():
+    # Original head/neck/torso/arms/jaw tracks use numeric 0..12 keys;
+    # for the shot, shift them intact. Earlier pose tracks are added below.
+    for ch,track in channels.items():
+        if isinstance(track,dict):
+            full78.setdefault(b,{})[ch]={str(round(float(t)+shift78,4)):v for t,v in track.items()}
+for b,channels in full78.items():
+    for ch,track in channels.items():
+        first=min(track,key=float)
+        track["0.0"]=track[first]
+# Build non-repeating whole-body animation with varied, eased poses.
+for name,tier,sg in wingnames78:
+    delay=tier*1.25+(0.8 if sg<0 else 0)
+    endopen=14.0+delay
+    rot78(full78,name,[(0,[sg*12,-sg*74,sg*(40-tier*8)]),(3+delay,[sg*4,-sg*60,sg*32]),(8+delay,[-tier*4,-sg*25,sg*14]),(endopen,[0,sg*5,0]),(20.5+delay*.25,[5,sg*10,-sg*4]),(shift78+6,[0,sg*3,sg*6]),(shift78+11.5,[-5,-sg*6,-sg*9]),(duration78,[0,0,0])])
+    rot78(full78,name+"_tip",[(0,[0,-sg*37,sg*26]),(5+delay,[0,-sg*29,sg*18]),(endopen,[0,0,0]),(22,[8,sg*9,sg*5]),(shift78+7,[0,-sg*10,-sg*7]),(shift78+11.5,[-7,sg*8,sg*8]),(duration78,[0,0,0])])
+for i in range(3):
+    sign=(-1)**i;angle=(i-1)*26
+    rot78(full78,f"halo_{i}",[(0,[angle,i*15,0]),(8,[angle+8,i*15+sign*20,sign*30]),(19,[angle-13,i*15+sign*72,sign*112]),(shift78+6,[angle+9,i*15+sign*140,sign*205]),(duration78,[angle-5,i*15+sign*205,sign*327])])
+for i in range(7):
+    sign=(-1)**i
+    channel78(full78,f"shard_{i}","position",[(0,[0,0,0]),(9+i*.3,[sign*.7,2+i*.3,i*.15]),(19,[sign*1.2,-.7,-.6]),(shift78+6,[sign*.3,1.1,0]),(duration78,[0,-1.3,0])])
+    rot78(full78,f"shard_{i}",[(0,[0,0,0]),(12,[sign*12,22+i*5,sign*14]),(24,[sign*-8,40+i*6,sign*-8]),(duration78,[sign*12,70+i*5,0])])
+channel78(full78,"root","position",[(0,[0,0,0]),(10,[0,1.1,0]),(18,[0,-.5,0]),(shift78,[0,0,0]),(duration78,[0,0,0])])
+# Extra deliberate pre-charge head movement, merging into the exact
+# pre-existing attack tracks at shift78 without a second animation trigger.
+for name,pre in {
+ "head":[(0,[6,0,0]),(6,[1,-9,1]),(12,[-6,12,0]),(19,[5,-4,-2]),(shift78,[0,0,0])],
+ "neck":[(0,[8,0,0]),(8,[-3,4,0]),(16,[1,-5,0]),(shift78,[0,0,0])],
+ "body":[(0,[5,0,0]),(10,[-3,0,2]),(19,[1,0,-1]),(shift78,[0,0,0])],
+ "left_arm":[(0,[-18,0,12]),(13,[-5,0,24]),(21,[-11,0,10]),(shift78,[0,0,0])],
+ "right_arm":[(0,[-12,0,-9]),(11,[-7,0,-21]),(20,[-9,0,-14]),(shift78,[0,0,0])]
+ }.items():
+    full78[name]["rotation"].update(eased78(pre))
+for side,sign in (("left",1),("right",-1)):
+    rot78(full78,side+"_forearm",[(0,[-14,0,sign*4]),(12,[15,0,sign*8]),(24,[-8,0,sign*14]),(duration78,[3,0,0])])
+# Add gentle halo drift even during isolated 12-second beam inspection.
+for i in range(3):rot78(short78,f"halo_{i}",[(0,[(i-1)*26,i*15,0]),(6,[(i-1)*22,i*15+25,(-1)**i*60]),(12,[(i-1)*29,i*15+65,(-1)**i*138])])
+anim78={"format_version":"1.8.0","animations":{
+ "idle":{"loop":True,"animation_length":1,"bones":idle78},
+ "walk":{"loop":True,"animation_length":1,"bones":idle78},
+ "attack":{"loop":False,"animation_length":12,"bones":short78},
+ "reveal":{"loop":False,"animation_length":duration78,"bones":full78}}}
+# GeckoLib readers may preserve JSON insertion order. Sort all keyed
+# channels explicitly and ignore constant-vector channels.
+for clip in anim78["animations"].values():
+    for channels in clip["bones"].values():
+        for ch,track in channels.items():
+            if isinstance(track,dict):
+                channels[ch]=dict(sorted(track.items(),key=lambda kv:float(kv[0])))
+anim73.write_text(json.dumps(anim78,separators=(",",":")))
+# Keep direct test creature in the same location as the cinematic, levitating.
+put("end70/world_ender_test",get("end70/world_ender_test").replace("4096 90 4184","4096 90 4172").replace("NoAI:1b,Invulnerable","NoAI:1b,NoGravity:1b,Invulnerable"))
+# Release metadata and static validation. Tests prove hierarchy and timing,
+# not subjective rendering, which still needs the player's visual check.
+assert len(wingnames78)==6 and all(not b["name"].endswith("_leg") for b in bones78)
+assert beam78["parent"]=="head" and beam78["pivot"]==m78
+assert anim78["animations"]["reveal"]["loop"] is False
+assert full78["muzzle_beam"]["scale"][str(round(shift78+6,4))]==[1,1,1]
+assert time78("end70/fire")>trigger78
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.7-alpha","2.7.8-alpha"))
+print("World Ender reveal",awake78,trigger78,fire78,black78,"shift",shift78,"duration",duration78,len(bones78),"bones",sum(len(b["cubes"]) for b in bones78),"cubes")
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):

@@ -74,7 +74,7 @@ jobs:
               world_model=json.loads(z.read("assets/glade/geckolib/models/entity/world_ender.geo.json"))
               world_anim=json.loads(z.read("assets/glade/geckolib/animations/entity/world_ender.animation.json"))["animations"]
               beam=next(b for b in world_model["minecraft:geometry"][0]["bones"] if b["name"]=="muzzle_beam")
-              assert beam["parent"]=="head" and len(beam["cubes"])==4
+              assert beam["parent"]=="head" and len(beam["cubes"])>=12
               assert world_anim["idle"]["bones"]["muzzle_beam"]["scale"]==[0,0,0]
               assert world_anim["attack"]["bones"]["muzzle_beam"]["scale"]["6.0"]==[1,1,1]
               assert world_anim["attack"]["bones"]["muzzle_beam"]["scale"]["12.0"]==[0,0,0]
@@ -87,7 +87,29 @@ jobs:
                   assert pitch["6.0"][0]>0 and pitch["11.5"][0]<0
                   assert all(pitch[a][0]>=pitch[b][0] for a,b in zip(("7.2","8.5","9.5","10.5"),("8.5","9.5","10.5","11.5")))
               assert strike["jaw"]["rotation"]["11.5"]==[36,0,0]
-              assert "2.7.7" in jars[0].name
+              assert "2.7.8" in jars[0].name
+              rig={b["name"]:b for b in world_model["minecraft:geometry"][0]["bones"]}
+              assert len([n for n in rig if n.startswith("wing_") and not n.endswith("_tip")])==6
+              assert len([n for n in rig if n.startswith("halo_")])==3
+              assert not any(n.endswith("_leg") for n in rig)
+              assert {"beam_coil_0","beam_coil_1","beam_wave_0","beam_wave_1","beam_wave_2","charge_core"} <= set(rig)
+              assert all(b.get("parent") in rig for b in rig.values() if "parent" in b)
+              reveal=world_anim["reveal"]
+              assert not reveal["loop"] and reveal["animation_length"]>=38
+              assert reveal["bones"]["muzzle_beam"]["scale"]["29.25"]==[1,1,1]
+              assert reveal["bones"]["head"]["rotation"]["29.25"]==strike["head"]["rotation"]["6.0"]
+              assert reveal["bones"]["head"]["rotation"]["34.75"]==strike["head"]["rotation"]["11.5"]
+              for clip in world_anim.values():
+                  for channels in clip["bones"].values():
+                      for track in channels.values():
+                          if isinstance(track,dict):
+                              times=list(map(float,track))
+                              assert times==sorted(times) and times[0]>=0 and times[-1]<=clip["animation_length"]
+              tick=z.read("data/glade/function/finale/tick.mcfunction").decode()
+              assert tick.count("run function glade:end78/reveal")==1 and "run function glade:end73/strike" not in tick
+              assert "#g63_clock glade matches 3405 run function glade:end78/reveal" in tick
+              assert "#g63_clock glade matches 3990 run function glade:end70/fire" in tick
+              print("Verified celestial rig, continuous reveal, beam effects and firing synchronization")
               print("Verified downward-to-upward sweep keyframes and stationary muzzle attachment")
               print("Verified head-parented beam geometry and animation timing")
               print("Verified packaged winter assets and classes:", jars[0].name)
@@ -482,7 +504,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.7-Apocalypse-Testing
+          name: THE-GLADE-v2.7.8-Celestial-Horror-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar
