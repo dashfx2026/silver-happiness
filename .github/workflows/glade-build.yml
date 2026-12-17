@@ -80,6 +80,15 @@ jobs:
               assert world_anim["attack"]["bones"]["muzzle_beam"]["scale"]["12.0"]==[0,0,0]
               fire=z.read("data/glade/function/end70/fire.mcfunction").decode()
               assert "end73/beam_show" not in fire and "end70/beam" not in fire
+              assert beam["rotation"]==[0,0,0] and beam["pivot"]==[0,53,-15]
+              strike=world_anim["attack"]["bones"]
+              for name in ("head","neck"):
+                  pitch=strike[name]["rotation"]
+                  assert pitch["6.0"][0]>0 and pitch["11.5"][0]<0
+                  assert all(pitch[a][0]>=pitch[b][0] for a,b in zip(("7.2","8.5","9.5","10.5"),("8.5","9.5","10.5","11.5")))
+              assert strike["jaw"]["rotation"]["11.5"]==[36,0,0]
+              assert "2.7.7" in jars[0].name
+              print("Verified downward-to-upward sweep keyframes and stationary muzzle attachment")
               print("Verified head-parented beam geometry and animation timing")
               print("Verified packaged winter assets and classes:", jars[0].name)
           PY
@@ -473,7 +482,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.6-Apocalypse-Testing
+          name: THE-GLADE-v2.7.7-Apocalypse-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar

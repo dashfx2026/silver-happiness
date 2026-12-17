@@ -5459,6 +5459,32 @@ put("end76/test_beam",[call("end73/strike")])
 assert any(b["name"]=="muzzle_beam" and b["parent"]=="head" for b in geometry76["bones"])
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.5-alpha","2.7.6-alpha"))
+# v2.7.7: aim the attached beam through the actual animated head.
+# The v2.7.6 playtest confirmed the mouth pivot but exposed an upward
+# beam pitch. Neutralize the fixed local tilt and drive the entire
+# head/neck assembly down toward the village before lifting it skyward.
+beamBone76["rotation"]=[0,0,0]
+geo70.write_text(json.dumps(g76))
+attack77=a76["attack"]["bones"]
+# Positive model pitch points the forward (-Z) snout downward in-game.
+# Hold the first target through the initial impact; then sweep up smoothly.
+def pitch77(samples):
+    return {str(float(t)):[pitch,0,0] for t,pitch in samples}
+attack77["head"]["rotation"]=pitch77([
+    (0,0),(3,-12),(5.4,36),(6,36),(7.2,36),
+    (8.5,13),(9.5,-10),(10.5,-30),(11.5,-36),(12,0)])
+attack77["neck"]["rotation"]=pitch77([
+    (0,0),(3,-12),(5.4,12),(6,12),(7.2,12),
+    (8.5,5),(9.5,-4),(10.5,-12),(11.5,-14),(12,0)])
+# Keep the jaw open until the attached beam disappears.
+attack77["jaw"]["rotation"]=pitch77([
+    (0,0),(3,18),(5.4,36),(6,36),(11.5,36),(11.6,36),(12,0)])
+anim73.write_text(json.dumps({"format_version":"1.8.0","animations":a76}))
+assert beamBone76["pivot"]==muzzle76 and beamBone76["parent"]=="head"
+assert attack77["head"]["rotation"]["6.0"][0]>0
+assert attack77["head"]["rotation"]["11.5"][0]<0
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.6-alpha","2.7.7-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
