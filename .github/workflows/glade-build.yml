@@ -23,7 +23,7 @@ jobs:
           gradle-version: '9.2.1'
       - name: Extract source
         run: unzip -q Glade-source.zip -d project
-      - name: Generate v2.7 gameplay and validate references
+      - name: Generate v2.8 gameplay and validate references
         working-directory: project
         run: python3 ../upgrade_v21.py
       - name: Configure dedicated development server
@@ -340,12 +340,27 @@ jobs:
               # Verify relay and course state transitions independently of player input.
               rcon("scoreboard players set #keys glade 0")
               rcon("scoreboard players set #relay0 glade 0")
-              rcon("function glade:relay/begin_0")
-              check("execute if score #rchallenge0 glade matches 1")
-              rcon("function glade:relay/challenges")
-              check("execute if score #rchallenge0 glade matches 0")
-              rcon("function glade:relay/0")
+              check("execute if score #maze28_installed glade matches 1")
+              rcon("function glade:maze28/reset")
+              check("execute if block 15 -58 15 minecraft:water")
+              for q in range(3):
+                  rcon(f"function glade:maze28/valve_{q}")
+              check("execute if score #r28_0_step glade matches 3")
+              rcon("function glade:maze28/drain")
+              check("execute if block 15 -58 15 minecraft:air")
+              rcon("function glade:maze28/finish_0")
               check("execute if score #keys glade matches 1")
+              rcon("scoreboard players set #relay1 glade 0")
+              rcon("scoreboard players set #crypt28_order glade 0")
+              for q in (1,0,2):
+                  rcon("scoreboard players set #r28_1_lock glade 0")
+                  rcon(f"function glade:maze28/rune_{q}")
+              check("execute if score #relay1 glade matches 1")
+              check("execute if score #keys glade matches 2")
+              for kind,trial in (("forge_switch",2),("ice_collect",3)):
+                  for q in range(3):
+                      rcon(f"function glade:maze28/{kind}_{q}")
+                  check(f"execute if score #r28_{trial}_step glade matches 3")
               rcon("function glade:winter/trial_lock")
               check("execute if score #course glade matches 0")
               rcon("function glade:winter/course_0")
@@ -553,7 +568,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.12-Final-Stand-Testing
+          name: THE-GLADE-v2.8.0-Cursed-Labyrinth-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar

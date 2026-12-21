@@ -6266,6 +6266,284 @@ assert "#clock glade matches 1200..14399" in get("horror/start712") and "unless 
 assert any("#bridge712_phase glade matches 3" in l and "finale/finish" in l for l in rt712)
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.11-alpha","2.7.12-alpha"))
+
+# v2.8: Cursed Labyrinth — a separate experimental version of the base.
+# Preserve all surface corridors, relay beacon coordinates, water trial,
+# hunters, bridge defenses, and finale. Add four playable service chambers
+# beneath the existing relay landmarks, with shared solo-capable objectives.
+names28=("Drowned Vault","Bone Crypt","Infernal Engine","Frozen Heart")
+desc28=(
+ "Activate three valves, drain the basin, then touch the exposed emerald seal.",
+ "Read the three colored wall runes left to right. Touch the matching floor plates in order.",
+ "Activate three copper switches. Cross the forge lanes when the red warning lamps go dark.",
+ "Climb the three icy crystal platforms, collect each fragment, then touch the emerald seal.")
+centers28=[center(c) for c in relays]
+def msg28(t,c="gold"):return msg(t,c)
+def loc28(x,y,z,r=.80):
+    return f"positioned {x+.5} {y} {z+.5} as @a[tag=glade_runner,gamemode=!creative,gamemode=!spectator,distance=..{r}]"
+def roomsel28(x,z):
+    return f"@a[tag=glade_runner,gamemode=!creative,gamemode=!spectator,x={x-6},y=-59,z={z-6},dx=12,dy=11,dz=12]"
+def spot28(i,x,y,z,callname):
+    return f"execute if score #relay{i} glade matches 0 {loc28(x,y,z)} run function glade:{callname}"
+def piece28(x,y,z,b):return setb(x,y,z,b)
+palette28=(
+ ("prismarine_bricks","dark_prismarine","sea_lantern","prismarine"),
+ ("deepslate_tiles","polished_blackstone_bricks","ochre_froglight","bone_block"),
+ ("polished_blackstone_bricks","nether_bricks","shroomlight","cut_copper"),
+ ("packed_ice","polished_deepslate","sea_lantern","blue_ice"))
+install28=[];reset28=[];ticks28=[]
+for i,(x,z) in enumerate(centers28):
+    floor,wall,light,accent=palette28[i]
+    # Shell lies under the maze floor, above the minimum build height.
+    # No trap or wall is intentionally altered above y=-47.
+    build28=[
+      fill(x-7,z-7,x+7,z+7,-58,-47,wall),
+      fill(x-6,z-6,x+6,z+6,-57,-48,"air"),
+      fill(x-6,z-6,x+6,z+6,-57,-57,floor),
+      fill(x-6,z-6,x+6,z+6,-48,-48,wall)]
+    for dx,dz in ((-6,-6),(6,-6),(-6,6),(6,6)):
+        build28 += [fill(x+dx,z+dz,x+dx,z+dz,-56,-49,accent),piece28(x+dx,-50,z+dz,light)]
+    for dx,dz in ((-5,0),(5,0),(0,-5),(0,5)):
+        build28 += [piece28(x+dx,-57,z+dz,light),piece28(x+dx,-49,z+dz,light)]
+    # Entry at the original relay and return at the chamber's south edge.
+    # Preserve the old visible relay center/beam and its tested existing pads.
+    build28 += [piece28(x-1,-45,z+1,"lodestone"),fill(x-1,z+1,x-1,z+1,-44,-42,"air"),
+                piece28(x,-57,z+6,"crying_obsidian"),piece28(x,-56,z+6,"air")]
+    put(f"maze28/build_{i}",build28)
+    install28.extend([f"forceload add {x-7} {z-7} {x+7} {z+7}",call(f"maze28/build_{i}")])
+    # Keep the room chunks loaded alongside each existing relay. Only ~16
+    # extra chunks in total around these four objectives.
+    reset28 += [f"scoreboard players set #r28_{i}_step glade 0",f"scoreboard players set #r28_{i}_lock glade 0"]
+    put(f"maze28/enter_{i}",[
+        f"execute if score #relay{i} glade matches 1 run return 0",
+        f"execute if score #discovered{i} glade matches 0 run function glade:relay/discover_{i}",
+        f"tp @s {x+.5} -56 {z+4.5} 180 0",
+        "effect give @s slow_falling 2 0 true",
+        "title @s title "+msg28(names28[i],"aqua"),
+        "tellraw @s "+msg28(desc28[i]),
+        "tellraw @s "+msg28("Step on the purple return seal at the south wall to leave. Team progress is saved.","gray")])
+    put(f"maze28/leave_{i}",[f"tp @s {x-.5} -44 {z-.5} 0 0","effect give @s slow_falling 2 0 true"])
+    ticks28 += [
+      f"execute if score #relay{i} glade matches 0 {loc28(x-1,-44,z+1,.72)} run function glade:maze28/enter_{i}",
+      f"execute {loc28(x,-56,z+6,.78)} run function glade:maze28/leave_{i}"]
+    # A bright doorway on the surface signals an undiscovered chamber.
+    ticks28.append(f"execute if score #relay{i} glade matches 0 if score #aura70 glade matches 0 positioned {x-.5} -43.7 {z+1.5} run particle minecraft:end_rod ~ ~ ~ .12 .5 .12 .01 6 normal @a[tag=glade_runner,distance=..24]")
+    # completion cannot double-count, even when two players reach at once.
+    put(f"maze28/finish_{i}",[
+        f"execute unless score #relay{i} glade matches 0 run return 0",
+        call(f"relay/{i}"),
+        "give @s golden_apple 1",
+        "title @s title "+msg28("RELAY RESTORED","green"),
+        f"tp @s {x-.5} -44 {z-.5} 0 0"])
+# Drowned Vault: three dry valve plates and a recessed flooded basin.
+x,z=centers28[0]
+valves28=[(x-5,z-4),(x+5,z-4),(x-5,z+3)]
+drowned28=[fill(x-2,z-2,x+2,z+2,-57,-57,"water"),
+           fill(x-2,z-2,x+2,z+2,-58,-58,"water"),
+           fill(x-2,z-2,x+2,z+2,-59,-59,"prismarine_bricks"),
+           piece28(x,-59,z,"emerald_block")]
+for j,(u,v) in enumerate(valves28):
+    drowned28 += [piece28(u,-57,v,"copper_block"),piece28(u,-56,v,"air")]
+    reset28 += [f"scoreboard players set #valve28_{j} glade 0",piece28(u,-57,v,"copper_block")]
+    put(f"maze28/valve_{j}",[
+        f"execute unless score #valve28_{j} glade matches 0 run return 0",
+        f"scoreboard players set #valve28_{j} glade 1",
+        "scoreboard players add #r28_0_step glade 1",
+        piece28(u,-57,v,"oxidized_copper"),
+        "playsound minecraft:block.copper.place master @s ~ ~ ~ 1 .8",
+        "tellraw @s "+msg28("Valve activated.","aqua")])
+    ticks28.append(spot28(0,u,-56,v,f"maze28/valve_{j}"))
+put("maze28/drain",[
+    "scoreboard players set #r28_0_lock glade 1",
+    fill(x-2,z-2,x+2,z+2,-58,-57,"air"),
+    "tellraw @a[tag=glade_runner] "+msg28("The Drowned Vault has drained. Descend to the emerald seal.","aqua")])
+ticks28 += [
+    "execute if score #relay0 glade matches 0 if score #r28_0_step glade matches 3.. if score #r28_0_lock glade matches 0 run function glade:maze28/drain",
+    f"execute if score #r28_0_step glade matches 3.. {loc28(x,-58,z)} if score #relay0 glade matches 0 run function glade:maze28/finish_0"]
+put("maze28/build_0",get("maze28/build_0").strip()+"\n"+"\n".join(drowned28))
+reset28 += drowned28
+# Bone Crypt: randomized 3-rune clue, 4 marked plates, shared debounce.
+x,z=centers28[1]
+colors28=("red","blue","yellow","purple")
+pads28=[(x-4,z-2),(x+4,z-2),(x-4,z+2),(x+4,z+2)]
+seq28=((1,0,2),(3,2,1),(0,3,2),(2,1,3))
+crypt28=[]
+for j,(u,v) in enumerate(pads28):
+    crypt28 += [piece28(u,-57,v,colors28[j]+"_concrete"),piece28(u,-56,v,"air")]
+    # Tomb plinth against the wall, not in the walking lane.
+    crypt28 += [piece28(u,-56,z-6,"bone_block"),piece28(u,-55,z-6,"skeleton_skull")]
+for j,order in enumerate(seq28):
+    put(f"maze28/crypt_clue_{j}",[piece28(x-2+2*k,-53,z-6,colors28[c]+"_concrete") for k,c in enumerate(order)])
+    for k,c in enumerate(order):
+        pass
+put("maze28/crypt_reset",[
+    "execute store result score #crypt28_order glade run random value 0..3",
+    *[f"execute if score #crypt28_order glade matches {j} run function glade:maze28/crypt_clue_{j}" for j in range(4)]])
+reset28.append(call("maze28/crypt_reset"))
+put("maze28/build_1",get("maze28/build_1").strip()+"\n"+"\n".join(crypt28)+"\n"+call("maze28/crypt_reset"))
+for j,(u,v) in enumerate(pads28):
+    lines=["execute unless score #r28_1_lock glade matches 0 run return 0",
+           "scoreboard players set #r28_1_lock glade 1",
+           "scoreboard players set #crypt28_ok glade 0"]
+    for k,order in enumerate(seq28):
+        for n,c in enumerate(order):
+            if c==j:lines.append(f"execute if score #crypt28_order glade matches {k} if score #r28_1_step glade matches {n} run scoreboard players set #crypt28_ok glade 1")
+    lines += ["execute if score #crypt28_ok glade matches 0 run scoreboard players set #r28_1_step glade 0",
+        "execute if score #crypt28_ok glade matches 0 run tellraw @s "+msg28("Wrong rune. The sequence has reset.","red"),
+        "execute if score #crypt28_ok glade matches 1 run scoreboard players add #r28_1_step glade 1",
+        "execute if score #crypt28_ok glade matches 1 run playsound minecraft:block.amethyst_block.chime master @s ~ ~ ~ 1 1.2",
+        "execute if score #r28_1_step glade matches 3.. run function glade:maze28/finish_1"]
+    put(f"maze28/rune_{j}",lines)
+    ticks28.append(spot28(1,u,-56,v,f"maze28/rune_{j}"))
+# Release shared debounce when no participant occupies any rune.
+checks28=" ".join(f"unless entity @a[tag=glade_runner,x={u},y=-56,z={v},dx=0,dy=1,dz=0]" for u,v in pads28)
+ticks28.append(f"execute {checks28} run scoreboard players set #r28_1_lock glade 0")
+# Infernal Engine: timed hot floor strips, warning lamps and three switches.
+x,z=centers28[2]
+switches28=[(x-5,z-4),(x+5,z-4),(x+4,z+3)]
+forge28=[piece28(x,-57,z,"emerald_block")]
+for j,(u,v) in enumerate(switches28):
+    forge28.append(piece28(u,-57,v,"copper_block"))
+    reset28 += [f"scoreboard players set #forge28_{j} glade 0",piece28(u,-57,v,"copper_block")]
+    put(f"maze28/forge_switch_{j}",[
+        f"execute unless score #forge28_{j} glade matches 0 run return 0",
+        f"scoreboard players set #forge28_{j} glade 1",
+        "scoreboard players add #r28_2_step glade 1",
+        piece28(u,-57,v,"oxidized_copper"),
+        "playsound minecraft:block.piston.extend master @s ~ ~ ~ 1 .8",
+        "tellraw @s "+msg28("Engine switch powered.","gold")])
+    ticks28.append(spot28(2,u,-56,v,f"maze28/forge_switch_{j}"))
+for hot in (0,1):
+    lines=[]
+    for dz in (-2,2):
+        lines += [fill(x-3,z+dz,x+3,z+dz,-57,-57,"magma_block" if hot else "polished_blackstone_bricks"),
+                  piece28(x-5,-54,z+dz,"redstone_block" if hot else "coal_block"),
+                  piece28(x+5,-54,z+dz,"redstone_block" if hot else "coal_block")]
+    put(f"maze28/forge_heat_{hot}",lines)
+forge28 += get("maze28/forge_heat_0").splitlines()
+put("maze28/build_2",get("maze28/build_2").strip()+"\n"+"\n".join(forge28))
+reset28 += ["scoreboard players set #forge28_clock glade 0",call("maze28/forge_heat_0")]
+ticks28 += [
+    f"execute if score #relay2 glade matches 0 if entity {roomsel28(x,z)} run scoreboard players add #forge28_clock glade 1",
+    "execute if score #forge28_clock glade matches 40 run function glade:maze28/forge_heat_1",
+    "execute if score #forge28_clock glade matches 100 run function glade:maze28/forge_heat_0",
+    "execute if score #forge28_clock glade matches 140.. run scoreboard players set #forge28_clock glade 0",
+    f"execute if score #r28_2_step glade matches 3.. {loc28(x,-56,z)} if score #relay2 glade matches 0 run function glade:maze28/finish_2"]
+# Frozen Heart: three raised crystal platforms with forgiving step routes.
+x,z=centers28[3]
+ice28=[piece28(x,-57,z,"emerald_block")]
+crystals28=[(x-4,-53,z-4),(x+4,-52,z-4),(x+4,-53,z+3)]
+for j,(u,y,v) in enumerate(crystals28):
+    # Four simple staggered ice steps ascending to each tower; falling
+    # returns to the floor rather than requiring a death or restart.
+    dx=1 if u<x else -1
+    for k in range(y+57):
+        px=u+dx*(y+56-k)
+        ice28 += [fill(px,v,px,v,-56,-56+k,"packed_ice")]
+    ice28 += [fill(u,v,u,v,-56,y,"blue_ice"),piece28(u,y,v,"amethyst_block")]
+    reset28 += [f"scoreboard players set #ice28_{j} glade 0",piece28(u,y,v,"amethyst_block")]
+    put(f"maze28/ice_collect_{j}",[
+        f"execute unless score #ice28_{j} glade matches 0 run return 0",
+        f"scoreboard players set #ice28_{j} glade 1",
+        "scoreboard players add #r28_3_step glade 1",
+        piece28(u,y,v,"emerald_block"),
+        "playsound minecraft:block.amethyst_block.chime master @s ~ ~ ~ 1 1.4",
+        "tellraw @s "+msg28("Frozen fragment recovered.","aqua")])
+    ticks28.append(spot28(3,u,y+1,v,f"maze28/ice_collect_{j}"))
+put("maze28/build_3",get("maze28/build_3").strip()+"\n"+"\n".join(ice28))
+ticks28.append(f"execute if score #r28_3_step glade matches 3.. {loc28(x,-56,z)} if score #relay3 glade matches 0 run function glade:maze28/finish_3")
+# Install on new setup; also provide an explicit upgrade path for a built world.
+# All original forceloads are left intact; four small room chunks remain loaded.
+put("maze28/install",install28+["scoreboard players set #maze28_installed glade 1",
+    "tellraw @a "+msg28("Four Cursed Labyrinth vaults installed.","green")])
+put("build/ring_finish",get("build/ring_finish").replace("scoreboard players set #ready glade 1",call("maze28/install")+"\nscoreboard players set #ready glade 1").strip())
+# Native round init can repair the four rooms and restore puzzle state,
+# with no entire-maze rebuild for every new event.
+put("maze28/reset",reset28)
+put("round/init",get("round/init").strip()+"\nexecute unless score #maze28_installed glade matches 1 run function glade:maze28/install\n"+call("maze28/reset"))
+# Replace legacy proximity-only completion. Beacon discovery and final relay
+# functions still own the keys/HUD, preventing a second completion.
+put("relay/challenges",ticks28)
+hud28=get("round/objectives_hunt68")
+for a,b in zip(("Endurance","Sequence","Guardian","Ascension"),names28):hud28=hud28.replace(a,b)
+put("round/objectives_hunt68",hud28)
+# Optional relic shrines: spaced corridor centers away from traps and relay
+# rooms. Spawn visible POI only when the local floor and headroom qualify.
+candidates28=[]
+eligible28=sorted(eligible)
+random.Random(280).shuffle(eligible28)
+for c in eligible28:
+    u,v=center(c)
+    if any(math.hypot(u-a,v-b)<22 for a,b in centers28+[(105,105)]):continue
+    if c in trap_cells or c in obstacle_cells:continue
+    if not all(math.hypot(u-a,v-b)>=26 for a,b in candidates28):continue
+    candidates28.append((u,v))
+assert len(candidates28)>=12
+shrines28=candidates28[:18]
+poi28=[]
+for i,(u,v) in enumerate(shrines28):
+    score=f"#relic28_{i}"
+    reset28 += [f"scoreboard players set {score} glade 0"]
+    poi28.extend([
+      f"execute if score {score} glade matches 0 positioned {u+.5} -44 {v+.5} if loaded ~ ~ ~ if entity @a[tag=glade_runner,distance=..24] if block ~ ~ ~ air if block ~ ~1 ~ air unless block ~ ~-1 ~ air if score #aura70 glade matches 0 run particle minecraft:enchant ~ ~.6 ~ .45 .6 .45 .4 30 normal @a[tag=glade_runner,distance=..24]",
+      f"execute if score {score} glade matches 0 {loc28(u,-44,v,.85)} if block {u} -44 {v} air run function glade:maze28/relic_{i}"])
+    put(f"maze28/relic_{i}",[
+       f"execute unless score {score} glade matches 0 run return 0",
+       f"scoreboard players set {score} glade 1",
+       "scoreboard players add @s g28_relics 1",
+       "give @s "+("golden_apple 1" if i%3==0 else "cooked_beef 4" if i%3==1 else "iron_ingot 3"),
+       "playsound minecraft:block.amethyst_block.chime master @s ~ ~ ~ 1 1.15",
+       "title @s actionbar "+msg28("Lost relic recovered — supplies awarded.","light_purple")])
+reset28 += ["scoreboard objectives add g28_relics dummy","scoreboard players set @a g28_relics 0"]
+put("maze28/reset",reset28)
+put("maze28/relics",poi28)
+# Extend the original ambient event pool with three non-combat exploration
+# events; retain existing sound events and choose a single nearby runner.
+rand28=get("horror/random_event").replace("random value 0..5","random value 0..8").splitlines()
+for k in range(6,9):
+    rand28.append(f"execute if score #horror_choice glade matches {k} as @a[tag=glade_runner,gamemode=!creative,gamemode=!spectator,sort=random,limit=1] at @s unless entity @s[x=79,y=-45,z=79,dx=52,dy=30,dz=52] run function glade:maze28/event_{k}")
+put("horror/random_event",rand28)
+put("maze28/event_6",["playsound minecraft:block.chain.break ambient @s ~ ~ ~ .8 .55","effect give @s darkness 3 0 true","title @s actionbar "+msg28("Something swallowed the light.","dark_gray")])
+put("maze28/event_7",["playsound minecraft:block.bell.resonate ambient @s ~ ~ ~ .8 .6","particle minecraft:soul_fire_flame ~4 ~1 ~-3 1 .7 1 .02 24 normal @s","title @s actionbar "+msg28("A false signal flickers nearby.","dark_aqua")])
+put("maze28/event_8",["playsound minecraft:entity.item.pickup master @s ~ ~ ~ .8 .9","give @s bread 3","title @s actionbar "+msg28("You find abandoned rations.","gold")])
+put("round/tick",get("round/tick").strip()+"\nexecute if score #escape glade matches 0 run function glade:maze28/relics")
+# Cleanup user-visible status and effects on abort. Native world geometry,
+# bestiary and the ending assets are intentionally unchanged.
+put("stop",get("stop").strip()+"\neffect clear @a[tag=glade_runner] darkness")
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.12-alpha","2.8.0-alpha"))
+print("Cursed Labyrinth: four vaults,",len(shrines28),"optional relics, three new ambient events")
+# Harden asynchronous room installation and round lifecycle.
+put("maze28/install",["execute if score #state glade matches 1 run return 0",
+    "scoreboard players set #maze28_installed glade 0"]+
+    [l for l in install28 if l.startswith("forceload")]+
+    ["schedule function glade:maze28/install_finish 40t replace"])
+put("maze28/install_finish",[l for l in install28 if l.startswith("function")]+[
+    "function glade:maze28/reset",
+    "scoreboard players set #maze28_installed glade 1",
+    "tellraw @a "+msg28("Four Cursed Labyrinth vaults installed.","green")])
+start28=get("start").splitlines()
+put("start",["execute if score #ready glade matches 1 unless score #maze28_installed glade matches 1 run function glade:maze28/install",
+    "execute if score #ready glade matches 1 unless score #maze28_installed glade matches 1 run tellraw @s "+msg28("Vaults are preparing. Wait for confirmation before starting.","yellow"),
+    "execute if score #ready glade matches 1 unless score #maze28_installed glade matches 1 run return 0"]+start28)
+arm28=get("winter/arm").splitlines()
+idx28=next(i for i,l in enumerate(arm28) if l.startswith("scoreboard players set #winter"))
+arm28[idx28:idx28]=[
+    "execute unless score #maze28_installed glade matches 1 run tellraw @s "+msg28("Preparing the new challenge vaults. Wait for confirmation, then arm again.","yellow"),
+    "execute unless score #maze28_installed glade matches 1 run function glade:maze28/install",
+    "execute unless score #maze28_installed glade matches 1 run return 0"]
+put("winter/arm",arm28)
+put("round/init",get("round/init").replace("execute unless score #maze28_installed glade matches 1 run function glade:maze28/install\n","").replace("function glade:maze28/reset","execute if score #maze28_installed glade matches 1 run function glade:maze28/reset"))
+t28=get("relay/challenges").splitlines()
+for j,l in enumerate(t28):
+    if "run function glade:maze28/forge_heat_" in l:
+        t28[j]=l.replace(" run function",f" if entity {roomsel28(*centers28[2])} run function")
+for j,(x,z) in enumerate(centers28):
+    t28.append(f"execute if score #relay{j} glade matches 0 positioned {x-.5} -44 {z+1.5} run title @a[tag=glade_runner,distance=..3] actionbar "+msg28("Step on the lodestone: "+names28[j],"aqua"))
+put("relay/challenges",["execute unless score #maze28_installed glade matches 1 run return 0"]+t28)
+st28=get("stop").replace("effect clear @a[tag=glade_runner] darkness","").strip()
+put("stop",["effect clear @a[tag=glade_runner] darkness"]+[
+    f"execute in minecraft:overworld as {roomsel28(x,z)} at @s run tp @s {x-.5} -44 {z-.5}" for x,z in centers28]+st28.splitlines())
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
