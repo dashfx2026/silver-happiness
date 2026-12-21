@@ -90,7 +90,7 @@ jobs:
                   assert pitch["6.0"][0]>0 and pitch["11.5"][0]<0
                   assert all(pitch[a][0]>=pitch[b][0] for a,b in zip(("7.2","8.5","9.5","10.5"),("8.5","9.5","10.5","11.5")))
               assert strike["jaw"]["rotation"]["11.5"]==[36,0,0]
-              assert "2.7.12" in jars[0].name
+              assert "2.8.0" in jars[0].name
               rig={b["name"]:b for b in world_model["minecraft:geometry"][0]["bones"]}
               assert len([n for n in rig if n.startswith("wing_") and not n.endswith("_tip")])==6
               assert len([n for n in rig if n.startswith("halo_")])==3
