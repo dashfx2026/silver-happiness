@@ -90,7 +90,7 @@ jobs:
                   assert pitch["6.0"][0]>0 and pitch["11.5"][0]<0
                   assert all(pitch[a][0]>=pitch[b][0] for a,b in zip(("7.2","8.5","9.5","10.5"),("8.5","9.5","10.5","11.5")))
               assert strike["jaw"]["rotation"]["11.5"]==[36,0,0]
-              assert "2.7.11" in jars[0].name
+              assert "2.7.12" in jars[0].name
               rig={b["name"]:b for b in world_model["minecraft:geometry"][0]["bones"]}
               assert len([n for n in rig if n.startswith("wing_") and not n.endswith("_tip")])==6
               assert len([n for n in rig if n.startswith("halo_")])==3
@@ -373,6 +373,17 @@ jobs:
                   rcon(f"function glade:relay/discover_{i}")
                   check(f"execute if block {coords} minecraft:beacon")
                   check(f"execute if score #discovered{i} glade matches 1")
+              # A reset with a stale tagged entity and a missed exact tick must still start the hunt.
+              rcon("scoreboard players set #state glade 1")
+              rcon("scoreboard players set #g63_active glade 0")
+              rcon("scoreboard players set #hunt glade 0")
+              rcon("scoreboard players set #clock glade 1201")
+              rcon('summon minecraft:marker 105 -44 105 {Tags:["glade_mob","ci_stale712"]}')
+              rcon("function glade:horror/start712")
+              check("execute if score #hunt glade matches 1")
+              rcon("kill @e[tag=ci_stale712]")
+              rcon("scoreboard players set #state glade 0")
+              rcon("scoreboard players set #hunt glade 0")
               rcon("scoreboard players set #escape glade 0")
               rcon("scoreboard players set #keys glade 3")
               rcon("scoreboard players set #trial glade 0")
@@ -406,6 +417,17 @@ jobs:
               check("execute unless entity @e[tag=g64_wait]")
               rcon("execute store result score ci_bridge_after glade if entity @e[tag=g64_bridge]")
               check("execute if score ci_bridge_after glade = ci_bridge_count glade")
+              # Check both shared defense stages, including empty-zone pause.
+              check("execute if score #bridge712_phase glade matches 1")
+              rcon("function glade:finale/bridge_hold712_1")
+              check("execute if score #bridge712_hold glade matches 0")
+              rcon("scoreboard players set #bridge712_hold glade 200")
+              rcon("function glade:finale/bridge_hold712_1")
+              check("execute if score #bridge712_phase glade matches 2")
+              check("execute if score #bridge712_hold glade matches 0")
+              rcon("scoreboard players set #bridge712_hold glade 240")
+              rcon("function glade:finale/bridge_hold712_2")
+              check("execute if score #bridge712_phase glade matches 3")
               # Verify a continuous five-block-wide bridge, with no obstacles
               # at feet or head height, and the sanctuary at its far end.
               for x in range(253,285):
@@ -422,7 +444,7 @@ jobs:
               check("execute if block 367 -44 105 minecraft:air")
               check("execute unless block -84 -55 -84 minecraft:air")
               rt=pathlib.Path("src/main/resources/data/glade/function/round/tick.mcfunction").read_text()
-              assert any("x=364,y=-44,z=102,dx=6" in line and "function glade:finale/finish" in line for line in rt.splitlines()),"Victory must occur beyond the bridge"
+              assert any("x=364,y=-44,z=102,dx=6" in line and "#bridge712_phase glade matches 3" in line and "function glade:finale/finish" in line for line in rt.splitlines()),"Victory must occur beyond the bridge after both defenses"
               # All thirty generated supply caches must be distinct barrel positions.
               loot=set()
               for fn in pathlib.Path("src/main/resources/data/glade/function/build").glob("loot62_*.mcfunction"):
@@ -531,7 +553,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: THE-GLADE-v2.7.11-Bestiary-Testing
+          name: THE-GLADE-v2.7.12-Final-Stand-Testing
           path: |
             project/build/libs/*.jar
             !project/build/libs/*-sources.jar

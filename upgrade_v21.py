@@ -6158,6 +6158,114 @@ for name,parts in material70.items():
     print("Bestiary polish",name,original,"->",original+len(details711[name]),"cubes")
 for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
     p.write_text(p.read_text().replace("2.7.10-alpha","2.7.11-alpha"))
+
+# v2.7.12: restart-safe hunt and cooperative Final Stand.
+# A stale loaded mob must never prevent the hunt from starting. Retry after
+# the minute boundary, rather than depending on precisely one game tick.
+rt712=get("round/tick").splitlines()
+old712=[l for l in rt712 if "run function glade:horror/spawn" in l]
+assert len(old712)==1
+put("horror/start712",["execute unless score #hunt glade matches 1 if score #clock glade matches 1200..14399 run function glade:horror/spawn"])
+rt712[rt712.index(old712[0])]=call("horror/start712")
+# A round still in the escape stage must not wipe its bridge enemies at dawn.
+rt712=[l.replace("if score #clock glade matches 14400.. run function glade:round/dawn","if score #clock glade matches 14400.. unless score #escape glade matches 1 run function glade:round/dawn") for l in rt712]
+# Keep the native randomized near-player attempts, but try a deterministic
+# set of known corridor centers if none of the random offsets is passable.
+# All original exclusion, terrain, player-distance and crowd checks remain.
+# Outside the original grid use the ring's 8-block cell centers.
+pool712=set(center(c) for c in eligible)
+pool712.update((x,z) for x in range(-38,243,16) for z in range(-38,243,16) if x<0 or x>210 or z<0 or z>210)
+# Sample the original cells on a 12-block lattice; use a second staggered set
+# so each district has multiple candidates even during a solo run.
+pool712=sorted((x,z) for x,z in pool712 if x<0 or x>210 or z<0 or z>210 or ((x//6+z//6)%3==0))
+random.Random(2712).shuffle(pool712)
+assert len(pool712)>100
+put("horror/fallback712",[
+    *[f"execute if score #placed65 glade matches 0 positioned {x+.5} -44 {z+.5} if loaded ~ ~ ~ if entity @a[tag=glade_runner,gamemode=!creative,gamemode=!spectator,distance=18..48] run function glade:horror/check65" for x,z in pool712]])
+put("horror/choose65",get("horror/choose65").strip()+"\nexecute if score #placed65 glade matches 0 run function glade:horror/fallback712")
+# Don't count mobs outside the Overworld; and don't treat an attempted summon
+# as a successful one if a spawn or entity load actually failed.
+valid712=get("horror/validate65").splitlines()
+valid712=[l.replace('Tags:["glade_mob","g65_roamer"]','Tags:["glade_mob","g65_roamer","g712_new"]') if "run summon glade:" in l else l for l in valid712]
+valid712=[l.replace("scoreboard players set #placed65 glade 1","execute if entity @e[tag=g712_new,distance=..2] run scoreboard players set #placed65 glade 1") for l in valid712]
+valid712.append("tag @e[tag=g712_new,distance=..2] remove g712_new")
+put("horror/validate65",valid712)
+# Reset explicit hunt state regardless of whether any entity was loaded.
+put("stop",get("stop").strip()+"\nscoreboard players set #hunt glade 0\nscoreboard players set #spawn65 glade 0\nscoreboard players set #released67 glade 0")
+put("horror/status712",[
+    *[f"scoreboard players get {score} glade" for score in ("#state","#clock","#hunt","#players65","#target65","#count65","#placed65","#released67")],
+    "execute in minecraft:overworld store result score #live712 glade if entity @e[tag=g65_roamer]",
+    "scoreboard players get #live712 glade"])
+# The Final Stand: two shared defense checkpoints, with persistent progress.
+# Keep the existing bridge formation and original geometry. Do not require
+# kills, which could strand solo players or leave a hidden mob hard-locking the run.
+zones712=("x=274,y=-45,z=102,dx=7,dy=4,dz=6","x=326,y=-45,z=101,dx=8,dy=4,dz=8")
+goal712=(200,240)
+for f in ("round/init","stop","finale/start","finale/return"):
+    put(f,get(f).strip()+"\nscoreboard players set #bridge712_phase glade 0\nscoreboard players set #bridge712_hold glade 0\nscoreboard players set #bridge712_wave glade 0")
+put("finale/bridge_release",[
+    *[l for l in get("finale/bridge_release").splitlines() if "Fight through or run." not in l],
+    "scoreboard players set #bridge712_phase glade 1",
+    "scoreboard players set #bridge712_hold glade 0",
+    "scoreboard players set #bridge712_wave glade 0",
+    "title @a[tag=glade_runner] subtitle "+msg("Hold the bridge signal to open the route.","gold"),
+    "tellraw @a[tag=glade_runner] "+msg("FINAL STAND: Reach the gold signal on the bridge (X 278), hold it for 10 seconds, then defend the courtyard.","gold")])
+# Reinforcements are one-shot and use the same verified spawn route checks.
+# They spawn behind or ahead of the defense point, never under a runner.
+for phase,spots in ((1,[("stalker",264,106,1),("imp",292,105,1),("griever",258,104,4),("hollow",298,101,7)]),
+                    (2,[("imp",309,107,1),("frost_revenant",338,108,1),("griever",316,115,4),("hollow",335,95,7)])):
+    waves712=["scoreboard players set #bridge712_wave glade 1",
+        "execute store result score #bridge712_players glade if entity @a[tag=glade_runner,gamemode=!spectator,gamemode=!creative]"]
+    for kind,x,z,limit in spots:
+        waves712.append(f'execute if score #bridge712_players glade matches {limit}.. positioned {x+.5} -44 {z+.5} if block ~ ~ ~ air if block ~ ~1 ~ air unless block ~ ~-1 ~ air unless entity @a[distance=..6] run summon glade:{kind} ~ ~ ~ {{Tags:["glade_mob","g64_bridge"],PersistenceRequired:1b}}')
+    waves712.append(sound("entity.warden.heartbeat","@a[tag=glade_runner]",.9,.7))
+    put(f"finale/bridge_wave712_{phase}",waves712)
+for i,(zone,goal,x) in enumerate(zip(zones712,goal712,(278,330)),1):
+    sel=f"@a[tag=glade_runner,gamemode=!creative,gamemode=!spectator,{zone}]"
+    lines=[
+        f"execute if entity {sel} run scoreboard players add #bridge712_hold glade 1",
+        f"execute if score #bridge712_hold glade matches 40.. if score #bridge712_wave glade matches 0 run function glade:finale/bridge_wave712_{i}",
+        f"execute if score #aura70 glade matches 0 positioned {x} -43.5 105 run particle minecraft:dust{{color:[1.0,0.7,0.12],scale:1.4}} ~ ~ ~ 2.3 .15 2.3 0 20 force @a[tag=glade_runner,distance=..48]",
+        f"execute if score #aura70 glade matches 0 positioned {x} -42 105 run particle minecraft:end_rod ~ ~ ~ .5 2 .5 .02 8 force @a[tag=glade_runner,distance=..64]",
+        f"execute if score #bridge712_hold glade matches {goal}.. run function glade:finale/bridge_complete712_{i}"]
+    put(f"finale/bridge_hold712_{i}",lines)
+    complete=[
+        f"scoreboard players set #bridge712_phase glade {i+1}",
+        "scoreboard players set #bridge712_hold glade 0",
+        "scoreboard players set #bridge712_wave glade 0",
+        sound("block.beacon.activate","@a[tag=glade_runner]",1.0,1.2)]
+    if i==1:complete += ["give @a[tag=glade_runner] golden_apple 1",
+        "title @a[tag=glade_runner] title "+msg("BRIDGE SECURED","green"),
+        "tellraw @a[tag=glade_runner] "+msg("Push to the courtyard signal (X 330). Hold it for 12 seconds.","gold")]
+    else:complete += ["title @a[tag=glade_runner] title "+msg("SANCTUARY OPEN","green"),
+        "tellraw @a[tag=glade_runner] "+msg("The sanctuary portal is unlocked. Run to the castle mosaic!","green")]
+    put(f"finale/bridge_complete712_{i}",complete)
+# Shared objective status (seconds remaining, rounded up); when nobody
+# occupies the ring its charge pauses rather than resetting.
+hud712=get("round/objectives_escape68").splitlines()
+hud712.extend([
+    "scoreboard players set #bridge712_twenty glade 20",
+    "execute if score #bridge712_phase glade matches 1 run scoreboard players set exit_status glade_objectives 219",
+    "execute if score #bridge712_phase glade matches 2 run scoreboard players set exit_status glade_objectives 259",
+    "execute if score #bridge712_phase glade matches 1..2 run scoreboard players operation exit_status glade_objectives -= #bridge712_hold glade",
+    "execute if score #bridge712_phase glade matches 1..2 run scoreboard players operation exit_status glade_objectives /= #bridge712_twenty glade",
+    "execute if score #bridge712_phase glade matches 1 run scoreboard players display name exit_status glade_objectives "+msg("Hold bridge • X 278", "gold"),
+    "execute if score #bridge712_phase glade matches 2 run scoreboard players display name exit_status glade_objectives "+msg("Hold courtyard • X 330","gold")])
+put("round/objectives_escape68",hud712)
+# Complete only after both checkpoints; respect existing player extraction and
+# roster logic. Even if a runner crosses the palace early, show clear guidance.
+rt712=[l.replace("if score #escape glade matches 1 as @a[tag=glade_runner,tag=g63_roster,x=364","if score #escape glade matches 1 if score #bridge712_phase glade matches 3 as @a[tag=glade_runner,tag=g63_roster,x=364") if "run function glade:finale/finish" in l else l for l in rt712]
+rt712.extend([
+    "execute if score #stand65 glade matches 2 if score #bridge712_phase glade matches 1 run function glade:finale/bridge_hold712_1",
+    "execute if score #stand65 glade matches 2 if score #bridge712_phase glade matches 2 run function glade:finale/bridge_hold712_2",
+    "execute if score #escape glade matches 1 if score #bridge712_phase glade matches ..2 if score #aura70 glade matches 0 run title @a[tag=glade_runner,x=364,y=-44,z=102,dx=6,dy=3,dz=6] actionbar "+msg("Secure both defense signals before escaping.","red")])
+put("round/tick",rt712)
+# Native /reset and /arm behavior continues to work; diagnostics can be run
+# from chat or console without altering round state.
+assert "#clock glade matches 1200..14399" in get("horror/start712") and "unless entity" not in get("horror/start712")
+assert any("#bridge712_phase glade matches 3" in l and "finale/finish" in l for l in rt712)
+for p in [Path("build.gradle"),Path("src/main/resources/META-INF/neoforge.mods.toml")]:
+    p.write_text(p.read_text().replace("2.7.11-alpha","2.7.12-alpha"))
 # Static checks.
 for f in root.rglob("*.mcfunction"):
     for ref in re.findall(r"(?:function|schedule function) glade:([a-z0-9_/]+)",f.read_text()):
